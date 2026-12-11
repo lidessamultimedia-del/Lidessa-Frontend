@@ -5,7 +5,7 @@ export function useScrollReveal(className = 'reveal') {
 
   useEffect(() => {
     const selector = `.${className}`
-    const targets = (containerRef.current ?? document).querySelectorAll(selector)
+    const root = containerRef.current ?? document.body
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -19,8 +19,25 @@ export function useScrollReveal(className = 'reveal') {
       { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
     )
 
-    targets.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
+    root.querySelectorAll(selector).forEach((el) => observer.observe(el))
+
+    // Contenido que llega después del primer render (p. ej. productos de una
+    // tienda cargados por API) no existe todavía cuando este efecto corre la
+    // primera vez, así que nunca lo observa el IntersectionObserver de
+    // arriba y se queda invisible para siempre (opacity 0 del CSS de
+    // `.reveal`/`.reveal-scale`). Este observer de mutaciones detecta esos
+    // elementos nuevos y los suma a la observación.
+    const mutationObserver = new MutationObserver(() => {
+      root.querySelectorAll(selector).forEach((el) => {
+        if (!el.classList.contains('visible')) observer.observe(el)
+      })
+    })
+    mutationObserver.observe(root, { childList: true, subtree: true })
+
+    return () => {
+      observer.disconnect()
+      mutationObserver.disconnect()
+    }
   }, [className])
 
   return containerRef

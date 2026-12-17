@@ -116,6 +116,11 @@ export default function ServicesOverview() {
 
       {/* Timeline */}
       <section className="py-16 max-w-5xl mx-auto px-4 sm:px-6">
+        {categories.length === 0 && (
+          <p className="text-center py-12 text-sm" style={{ color: 'var(--muted-foreground)' }}>
+            Estamos preparando esta sección. Vuelva pronto.
+          </p>
+        )}
         <div className="relative">
           <div
             className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2"

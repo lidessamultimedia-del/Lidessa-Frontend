@@ -350,6 +350,11 @@ export default function Home() {
               Estamos preparando esta sección. Vuelva pronto.
             </p>
           )}
+          {BACKEND_LIVE && blogPosts.length === 0 && (
+            <p className="text-center py-12 text-sm" style={{ color: 'var(--muted-foreground)' }}>
+              No hay publicaciones todavía.
+            </p>
+          )}
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {BACKEND_LIVE && blogPosts.slice(0, 3).map((post, i) => (

@@ -1751,6 +1751,11 @@ export default function AdminDashboard({ theme, setTheme }) {
                   </div>
                 ))}
               </div>
+              {pagedPosts.length === 0 && (
+                <p className="text-sm px-4 py-6 text-center" style={{ color: 'var(--muted-foreground)', backgroundColor: 'var(--card)' }}>
+                  No hay publicaciones todavía.
+                </p>
+              )}
               <Pagination page={blogSafePage} totalPages={blogTotalPages} onChange={setBlogPage} />
             </div>
             )

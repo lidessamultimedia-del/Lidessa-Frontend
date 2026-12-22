@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '@/shared/context/ToastContext'
 import FormField, { errorInputStyle } from '@/shared/components/FormField'
-import { LOGIN_ENABLED } from '@/shared/lib/features'
+import { LOGIN_ENABLED, BACKEND_LIVE } from '@/shared/lib/features'
 import AuthComingSoon from '../components/AuthComingSoon'
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/
@@ -58,7 +58,8 @@ function ForgotPasswordForm() {
     setLoading(true)
     try {
       const sentCode = await requestPasswordReset(email)
-      toast('success', 'Código enviado', `Se envió un código de verificación a ${email}. (Demo: ${sentCode})`)
+      const demoSuffix = !BACKEND_LIVE && sentCode ? ` (Demo: ${sentCode})` : ''
+      toast('success', 'Código enviado', `Se envió un código de verificación a ${email}.${demoSuffix}`)
       setStep('code')
     } catch (err) {
       setError(err.message)
@@ -86,7 +87,8 @@ function ForgotPasswordForm() {
     setLoading(true)
     try {
       const sentCode = await requestPasswordReset(email)
-      toast('success', 'Código reenviado', `Se envió un nuevo código a ${email}. (Demo: ${sentCode})`)
+      const demoSuffix = !BACKEND_LIVE && sentCode ? ` (Demo: ${sentCode})` : ''
+      toast('success', 'Código reenviado', `Se envió un nuevo código a ${email}.${demoSuffix}`)
     } catch (err) {
       setError(err.message)
     } finally {

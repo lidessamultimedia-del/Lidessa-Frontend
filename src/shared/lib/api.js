@@ -160,6 +160,13 @@ export function apiUploadAttachment(file, token) {
   return request('/api/files/attachments', { method: 'POST', headers: authHeaders(token), body: formData })
 }
 
+// Devuelve { avatarUrl } con la URL real de Cloudinary.
+export function apiUploadAvatar(file, token) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return request('/api/files/avatar', { method: 'POST', headers: authHeaders(token), body: formData })
+}
+
 // ── Intentos de examen ──
 // null cuando el estudiante todavía no ha presentado ese examen.
 export function apiGetQuizAttempt(quizId, token) {

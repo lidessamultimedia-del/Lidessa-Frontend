@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { useLMS } from '@/features/lms/context/LMSContext'
 import { useToast } from '@/shared/context/ToastContext'
+import { apiUploadAvatar } from '@/shared/lib/api'
 import FormField, { errorInputStyle } from '@/shared/components/FormField'
 import Avatar from '@/shared/components/Avatar'
 import PhotoLightbox from '@/shared/components/PhotoLightbox'
@@ -45,7 +46,7 @@ export default function AccountSettings() {
   const [passwordErrors, setPasswordErrors] = useState({})
   const [savingPassword, setSavingPassword] = useState(false)
 
-  function handleAvatarPick(e) {
+  async function handleAvatarPick(e) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
@@ -58,17 +59,15 @@ export default function AccountSettings() {
       return
     }
     setUploadingAvatar(true)
-    const reader = new FileReader()
-    reader.onload = () => {
-      updateProfile({ avatar: reader.result })
-      setUploadingAvatar(false)
+    try {
+      const { avatarUrl } = await apiUploadAvatar(file, user.token)
+      updateProfile({ avatar: avatarUrl })
       toast('success', 'Foto actualizada', 'Su foto de perfil se cambió correctamente.')
-    }
-    reader.onerror = () => {
+    } catch (err) {
+      toast('error', 'No se pudo subir la foto', err.message)
+    } finally {
       setUploadingAvatar(false)
-      toast('error', 'Error al cargar la imagen', 'Intente con otro archivo.')
     }
-    reader.readAsDataURL(file)
   }
 
   function handleRemoveAvatar() {

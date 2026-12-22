@@ -51,7 +51,7 @@ function rolesOf(apiUser) {
 function sessionFromLogin(data) {
   const roles = rolesOf(data.user)
   return {
-    user: { ...data.user, id: String(data.user.id), token: data.token, roles, unreadNotifications: 0 },
+    user: { ...data.user, id: String(data.user.id), token: data.token, roles, unreadNotifications: 0, avatar: data.user.avatarUrl ?? null },
     activeRole: roles[0],
     refreshToken: data.refreshToken,
     expiresAt: data.expiresAt,
@@ -139,7 +139,7 @@ export function AuthProvider({ children }) {
         if (!cancelled) {
           setSession({
             ...current,
-            user: { ...current.user, name: me.name, email: me.email, role: me.role, roles },
+            user: { ...current.user, name: me.name, email: me.email, role: me.role, roles, avatar: me.avatarUrl ?? null },
             // Si el rol activo guardado ya no es válido (se perdió un rol
             // vinculado, por ejemplo), vuelve al principal.
             activeRole: roles.includes(current.activeRole) ? current.activeRole : roles[0],

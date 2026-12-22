@@ -6,6 +6,7 @@ import { useBlog } from '@/features/blog/context/BlogContext'
 import { usePQRSF, isIdentified } from '@/features/pqrsf/context/PQRSFContext'
 import { useLMS, MAX_GRADE } from '@/features/lms/context/LMSContext'
 import { toFileUrl, toDisplayUrl } from '@/shared/lib/api'
+import { BACKEND_LIVE } from '@/shared/lib/features'
 import { downloadCsv } from '@/features/lms/utils/csv'
 import { useServicesData } from '@/features/services/context/ServicesDataContext'
 import { useSupplies } from '@/features/supplies/context/SuppliesContext'
@@ -479,7 +480,7 @@ export default function AdminDashboard({ theme, setTheme }) {
       const { emailSent } = await respondPQRSF(pqrsfReplyModal.id, response)
       toast('success', 'Respuesta guardada',
         emailSent
-          ? `Se le avisó a ${pqrsfReplyModal.email} (por ahora el aviso se escribe en la consola del API).`
+          ? `Se le avisó a ${pqrsfReplyModal.email}${BACKEND_LIVE ? '' : ' (por ahora el aviso se escribe en la consola del API)'}.`
           : `Se guardó la respuesta para ${pqrsfReplyModal.from}.`)
       setPqrsfReplyModal(null)
     } catch (err) {

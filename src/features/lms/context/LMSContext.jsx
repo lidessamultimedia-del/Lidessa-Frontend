@@ -17,6 +17,7 @@ import {
   apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact,
   apiSendMessage, apiGetThread, apiMarkThreadRead, apiGetStaffConversations, apiGetStudentConversations,
   apiGetCertifications, apiMarkCertification, apiUnmarkCertification,
+  apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
 } from '@/shared/lib/api'
 
 const LMSContext = createContext(null)
@@ -32,15 +33,6 @@ export const PASS_THRESHOLD = 8
 export const ASSIGNMENT_WEIGHT = 1
 export const QUIZ_WEIGHT = 2
 
-const defaultDocumentTypes = [
-  { name: 'Cédula de ciudadanía' },
-  { name: 'Cédula de extranjería' },
-  { name: 'Pasaporte' },
-  { name: 'Tarjeta de identidad' },
-  // Para clientes de V2 Suministros que compran como empresa.
-  { name: 'NIT' },
-]
-
 const defaultState = {
   directory: seedDirectory,
   courses: seedCourses,
@@ -51,7 +43,10 @@ const defaultState = {
   lessonProgress: seedLessonProgress,
   quizzes: seedQuizzes,
   quizAttempts: seedQuizAttempts,
-  documentTypes: defaultDocumentTypes,
+  // Siempre vienen de la API (GET /api/document-types exige sesión) — no hay
+  // un caso de "tipo de documento creado sin conexión" como sí existe para
+  // cursos, así que empieza vacío y fetchRemoteLms lo llena.
+  documentTypes: [],
   messages: [],
   // El certificado se entrega presencial — aquí solo se deja constancia de
   // que el admin ya se puso en contacto con el estudiante que terminó el
@@ -281,8 +276,13 @@ function directoryEntriesFromApiCourses(apiCourses) {
 // Trae todo lo real que le corresponde al usuario: sus cursos, los temas,
 // lecciones, tareas y exámenes de cada uno, y las entregas/intentos (todos si
 // es staff; solo los propios si es estudiante).
+function fromApiDocumentType(dt) {
+  return { name: dt.name, remoteId: dt.id }
+}
+
 async function fetchRemoteLms(user) {
   const token = user.token
+  const apiDocumentTypes = await apiGetDocumentTypes(token)
   const apiCourses = await apiGetMyCourses(token)
   const perCourse = await Promise.all(apiCourses.map(async c => {
     const [courseTopics, courseQuizzes, courseLessons, courseAssignments] = await Promise.all([
@@ -341,6 +341,7 @@ async function fetchRemoteLms(user) {
   // recargar se volverían a mostrar como "listos para certificar".
   const certifications = user.role === 'admin' ? (await apiGetCertifications(token)) ?? [] : []
   return {
+    documentTypes: apiDocumentTypes.map(fromApiDocumentType),
     courses: apiCourses.map(fromApiCourse),
     topics: perCourse.flatMap(p => p.courseTopics).map(fromApiTopic),
     lessons: perCourse.flatMap(p => p.courseLessons).map(fromApiLesson),
@@ -408,6 +409,7 @@ export function LMSProvider({ children }) {
           const remoteCourseIds = new Set(remote.courses.map(c => c.id))
           return {
             ...s,
+            documentTypes: [...s.documentTypes.filter(d => !d.remoteId), ...remote.documentTypes],
             courses: [...s.courses.filter(c => !c.remoteId), ...remote.courses],
             topics: [...s.topics.filter(t => !t.remoteId), ...remote.topics],
             lessons: [...s.lessons.filter(l => !l.remoteId), ...remote.lessons],
@@ -463,26 +465,36 @@ export function LMSProvider({ children }) {
   }
 
   // ── Tipos de documento (configurables desde Configuración) ──
-  function addDocumentType(name) {
+  async function addDocumentType(name) {
     const clean = name.trim()
     if (!clean) return
-    setState(s => s.documentTypes.some(d => d.name.toLowerCase() === clean.toLowerCase())
-      ? s
-      : { ...s, documentTypes: [...s.documentTypes, { name: clean }] })
+    if (documentTypes.some(d => d.name.toLowerCase() === clean.toLowerCase())) return
+    const created = user?.token ? fromApiDocumentType(await apiCreateDocumentType(clean, user.token)) : { name: clean }
+    setState(s => ({ ...s, documentTypes: [...s.documentTypes, created] }))
   }
-  function updateDocumentType(oldName, newName) {
+  // Los tipos de documento siempre vienen de la API (el selector solo los
+  // lista, nunca se crean sin sesión), así que remoteId siempre está presente
+  // en la práctica — el fallback local es solo por si la sincronización
+  // inicial no ha terminado todavía.
+  async function updateDocumentType(oldName, newName) {
     const clean = newName.trim()
     if (!clean || clean === oldName) return
-    setState(s => {
-      if (s.documentTypes.some(d => d.name.toLowerCase() === clean.toLowerCase() && d.name !== oldName)) return s
-      return {
-        ...s,
-        documentTypes: s.documentTypes.map(d => d.name === oldName ? { name: clean } : d),
-        directory: s.directory.map(u => u.documentType === oldName ? { ...u, documentType: clean } : u),
-      }
-    })
+    if (documentTypes.some(d => d.name.toLowerCase() === clean.toLowerCase() && d.name !== oldName)) return
+    const existing = documentTypes.find(d => d.name === oldName)
+    if (existing?.remoteId && user?.token) {
+      await apiUpdateDocumentType(existing.remoteId, clean, user.token)
+    }
+    setState(s => ({
+      ...s,
+      documentTypes: s.documentTypes.map(d => d.name === oldName ? { ...d, name: clean } : d),
+      directory: s.directory.map(u => u.documentType === oldName ? { ...u, documentType: clean } : u),
+    }))
   }
-  function deleteDocumentType(name) {
+  async function deleteDocumentType(name) {
+    const existing = documentTypes.find(d => d.name === name)
+    if (existing?.remoteId && user?.token) {
+      await apiDeleteDocumentType(existing.remoteId, user.token)
+    }
     setState(s => ({ ...s, documentTypes: s.documentTypes.filter(d => d.name !== name) }))
   }
 

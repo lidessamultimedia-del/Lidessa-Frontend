@@ -445,6 +445,25 @@ export function apiDeleteServiceCategory(id, token) {
   return request(`/api/service-categories/${id}`, { method: 'DELETE', headers: authHeaders(token) })
 }
 
+// Cualquier rol autenticado puede leerlos (se usan en el selector de "Tipo
+// de documento" de Mi perfil); solo admin crea/edita/elimina.
+export function apiGetDocumentTypes(token) {
+  return request('/api/document-types', { headers: authHeaders(token) })
+}
+
+export function apiCreateDocumentType(name, token) {
+  return request('/api/document-types', { method: 'POST', headers: authHeaders(token), body: JSON.stringify({ name }) })
+}
+
+export function apiUpdateDocumentType(id, name, token) {
+  return request(`/api/document-types/${id}`, { method: 'PUT', headers: authHeaders(token), body: JSON.stringify({ name }) })
+}
+
+// Falla (400) si todavía hay personas usando ese tipo de documento.
+export function apiDeleteDocumentType(id, token) {
+  return request(`/api/document-types/${id}`, { method: 'DELETE', headers: authHeaders(token) })
+}
+
 // ── Configuración del sitio (datos de contacto del footer) ──
 // Lectura pública; guardar solo admin.
 export function apiGetSiteSettings() {

@@ -18,6 +18,7 @@ import {
   apiSendMessage, apiGetThread, apiMarkThreadRead, apiGetStaffConversations, apiGetStudentConversations,
   apiGetCertifications, apiMarkCertification, apiUnmarkCertification,
   apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
+  apiGetPersonProfiles, apiCreatePersonProfile, apiUpdatePersonProfile,
 } from '@/shared/lib/api'
 
 const LMSContext = createContext(null)
@@ -251,9 +252,31 @@ function fromApiQuiz(q) {
 }
 
 // Traduce un UserResponse del backend (apiGetUsers/apiGetAdminContact) a una
-// entrada de directorio.
-function toDirectoryEntry(u) {
-  return { id: String(u.id), name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, active: true, joined: '' }
+// entrada de directorio. `profile` es su PersonProfile real, si ya se cargó
+// uno (ver fetchRemoteLms) — documentType/documentNumber/joined viven ahí,
+// no en la cuenta de acceso.
+function toDirectoryEntry(u, profile) {
+  return {
+    id: String(u.id), name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, active: true,
+    joined: profile?.joinedDate ?? '',
+    documentType: profile?.documentTypeName ?? '',
+    documentNumber: profile?.documentNumber ?? '',
+    profileRemoteId: profile?.id ?? null,
+  }
+}
+
+function fromApiPersonProfile(p) {
+  return {
+    id: p.id,
+    userId: String(p.userId),
+    firstName: p.firstName,
+    lastName: p.lastName,
+    documentTypeId: p.documentTypeId,
+    documentTypeName: p.documentTypeName,
+    documentNumber: p.documentNumber,
+    courseInterest: p.courseInterest,
+    joinedDate: p.joinedDate,
+  }
 }
 
 // Personas que aparecen en los cursos reales (profesor + inscritos), para que
@@ -340,6 +363,10 @@ async function fetchRemoteLms(user) {
   // Historial de certificaciones (admin-only en el backend); sin esto, al
   // recargar se volverían a mostrar como "listos para certificar".
   const certifications = user.role === 'admin' ? (await apiGetCertifications(token)) ?? [] : []
+  // PersonProfilesController es admin+profesor; el estudiante no tiene
+  // acceso (403), por eso no se intenta para ese rol.
+  const personProfiles = isStaff ? ((await apiGetPersonProfiles(token)) ?? []).map(fromApiPersonProfile) : []
+  const profileByUserId = new Map(personProfiles.map(p => [p.userId, p]))
   return {
     documentTypes: apiDocumentTypes.map(fromApiDocumentType),
     courses: apiCourses.map(fromApiCourse),
@@ -353,8 +380,9 @@ async function fetchRemoteLms(user) {
     messages: apiMessages.map(fromApiMessage),
     certifications: certifications.map(fromApiCertification),
     people: [
-      ...accounts.filter(u => u.role === 'profesor' || u.role === 'estudiante').map(toDirectoryEntry),
-      ...(adminContact ? [toDirectoryEntry(adminContact)] : []),
+      ...accounts.filter(u => u.role === 'profesor' || u.role === 'estudiante')
+        .map(u => toDirectoryEntry(u, profileByUserId.get(String(u.id)))),
+      ...(adminContact ? [toDirectoryEntry(adminContact, profileByUserId.get(String(adminContact.id)))] : []),
       ...directoryEntriesFromApiCourses(apiCourses),
     ],
   }
@@ -437,13 +465,50 @@ export function LMSProvider({ children }) {
   }, [user?.token])
 
   // ── Directory (profesores / estudiantes) ──
-  function addDirectoryUser(data) {
-    const user = { id: `u${Date.now()}`, active: true, joined: new Date().toISOString().slice(0, 10), ...data }
-    setState(s => ({ ...s, directory: [user, ...s.directory] }))
-    return user
+  // El perfil (nombre, documento, fecha de ingreso) vive en
+  // PersonProfilesController — el acceso (cuenta, rol, contraseña) ya se crea
+  // aparte por invitación real (ver handleSaveDirectoryUser en AdminDashboard).
+  function hasProfileFields(data) {
+    return data.firstName !== undefined || data.lastName !== undefined
+      || data.documentType !== undefined || data.documentNumber !== undefined
   }
-  function updateDirectoryUser(id, data) {
-    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, ...data } : u) }))
+  function toProfilePayload(entry) {
+    const dt = documentTypes.find(d => d.name === entry.documentType)
+    return {
+      firstName: entry.firstName ?? '',
+      lastName: entry.lastName ?? '',
+      documentTypeId: dt?.remoteId ?? null,
+      documentNumber: entry.documentNumber ?? '',
+      courseInterest: entry.courseInterest ?? null,
+      joinedDate: entry.joined || new Date().toISOString().slice(0, 10),
+    }
+  }
+  async function addDirectoryUser(data) {
+    const entry = { id: `u${Date.now()}`, active: true, joined: new Date().toISOString().slice(0, 10), ...data }
+    if (user?.token && hasProfileFields(entry)) {
+      try {
+        const created = await apiCreatePersonProfile({ userId: Number(entry.id), ...toProfilePayload(entry) }, user.token)
+        entry.profileRemoteId = created.id
+      } catch { /* la cuenta se guarda igual aunque el perfil falle */ }
+    }
+    setState(s => ({ ...s, directory: [entry, ...s.directory] }))
+    return entry
+  }
+  async function updateDirectoryUser(id, data) {
+    const current = directory.find(u => u.id === id)
+    const merged = { ...current, ...data }
+    let profileRemoteId = current?.profileRemoteId ?? null
+    if (user?.token && hasProfileFields(data)) {
+      try {
+        if (profileRemoteId) {
+          await apiUpdatePersonProfile(profileRemoteId, toProfilePayload(merged), user.token)
+        } else {
+          const created = await apiCreatePersonProfile({ userId: Number(id), ...toProfilePayload(merged) }, user.token)
+          profileRemoteId = created.id
+        }
+      } catch { /* se guarda igual local aunque el perfil falle */ }
+    }
+    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, ...data, profileRemoteId } : u) }))
   }
   function toggleDirectoryUserActive(id) {
     setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, active: !u.active } : u) }))

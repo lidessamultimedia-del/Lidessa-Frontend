@@ -464,6 +464,26 @@ export function apiDeleteDocumentType(id, token) {
   return request(`/api/document-types/${id}`, { method: 'DELETE', headers: authHeaders(token) })
 }
 
+// ── Perfiles de persona (directorio: documento, nombre completo, ingreso) ──
+// Admin y profesor pueden leer; solo admin crea/edita/elimina.
+export function apiGetPersonProfiles(token) {
+  return request('/api/person-profiles', { headers: authHeaders(token) })
+}
+
+// payload: { userId, firstName, lastName, documentTypeId, documentNumber, courseInterest, joinedDate }
+export function apiCreatePersonProfile(payload, token) {
+  return request('/api/person-profiles', { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload) })
+}
+
+// payload: igual que crear, sin userId.
+export function apiUpdatePersonProfile(id, payload, token) {
+  return request(`/api/person-profiles/${id}`, { method: 'PUT', headers: authHeaders(token), body: JSON.stringify(payload) })
+}
+
+export function apiDeletePersonProfile(id, token) {
+  return request(`/api/person-profiles/${id}`, { method: 'DELETE', headers: authHeaders(token) })
+}
+
 // ── Configuración del sitio (datos de contacto del footer) ──
 // Lectura pública; guardar solo admin.
 export function apiGetSiteSettings() {

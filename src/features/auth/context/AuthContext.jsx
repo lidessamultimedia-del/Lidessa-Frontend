@@ -51,7 +51,11 @@ function rolesOf(apiUser) {
 function sessionFromLogin(data) {
   const roles = rolesOf(data.user)
   return {
-    user: { ...data.user, id: String(data.user.id), token: data.token, roles, unreadNotifications: 0, avatar: data.user.avatarUrl ?? null },
+    user: {
+      ...data.user, id: String(data.user.id), token: data.token, roles, unreadNotifications: 0,
+      avatar: data.user.avatarUrl ?? null,
+      documentNumber: data.user.documentNumber ?? '', address: data.user.address ?? '',
+    },
     activeRole: roles[0],
     refreshToken: data.refreshToken,
     expiresAt: data.expiresAt,
@@ -139,7 +143,11 @@ export function AuthProvider({ children }) {
         if (!cancelled) {
           setSession({
             ...current,
-            user: { ...current.user, name: me.name, email: me.email, role: me.role, roles, avatar: me.avatarUrl ?? null },
+            user: {
+              ...current.user, name: me.name, email: me.email, role: me.role, roles,
+              avatar: me.avatarUrl ?? null, phone: me.phone ?? '',
+              documentNumber: me.documentNumber ?? '', address: me.address ?? '',
+            },
             // Si el rol activo guardado ya no es válido (se perdió un rol
             // vinculado, por ejemplo), vuelve al principal.
             activeRole: roles.includes(current.activeRole) ? current.activeRole : roles[0],
@@ -266,13 +274,19 @@ export function AuthProvider({ children }) {
   async function updateProfile(data) {
     if (!user) return
     let patch = data
-    if (data.name !== undefined || data.email !== undefined || data.phone !== undefined) {
+    if (data.name !== undefined || data.email !== undefined || data.phone !== undefined
+      || data.documentNumber !== undefined || data.address !== undefined) {
       const updated = await apiUpdateMe({
         name: data.name ?? user.name,
         email: data.email ?? user.email,
         phone: data.phone ?? user.phone ?? '',
+        documentNumber: data.documentNumber ?? user.documentNumber ?? '',
+        address: data.address ?? user.address ?? '',
       }, user.token)
-      patch = { ...data, name: updated.name, email: updated.email, phone: updated.phone }
+      patch = {
+        ...data, name: updated.name, email: updated.email, phone: updated.phone,
+        documentNumber: updated.documentNumber, address: updated.address,
+      }
     }
     setSession(s => ({ ...s, user: { ...s.user, ...patch } }))
     setKnownAccounts(prev => prev.map(u => (u.id === user.id ? { ...u, ...patch } : u)))

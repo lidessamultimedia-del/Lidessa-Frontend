@@ -64,6 +64,11 @@ export function apiMe(token) {
   return request('/api/auth/me', { headers: authHeaders(token) })
 }
 
+// payload: { name, email, phone }
+export function apiUpdateMe(payload, token) {
+  return request('/api/auth/me', { method: 'PUT', headers: authHeaders(token), body: JSON.stringify(payload) })
+}
+
 // Solo admin. Cuentas reales (sin contraseña); `role` opcional filtra.
 export function apiGetUsers(token, role) {
   return request(`/api/auth/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { headers: authHeaders(token) })

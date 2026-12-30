@@ -76,7 +76,7 @@ export default function AccountSettings() {
     toast('info', 'Foto eliminada', 'Se restauraron sus iniciales como foto de perfil.')
   }
 
-  function handleProfileSubmit(e) {
+  async function handleProfileSubmit(e) {
     e.preventDefault()
     const errors = {}
     if (!profile.name.trim()) errors.name = 'El nombre es obligatorio.'
@@ -88,10 +88,15 @@ export default function AccountSettings() {
     }
     if (Object.keys(errors).length > 0) return setProfileErrors(errors)
     setProfileErrors({})
-    updateProfile({
-      name: profile.name, email: profile.email, phone: profile.phone,
-      ...(isClient ? { documentNumber: profile.documentNumber.trim(), address: profile.address.trim() } : {}),
-    })
+    try {
+      await updateProfile({
+        name: profile.name, email: profile.email, phone: profile.phone,
+        ...(isClient ? { documentNumber: profile.documentNumber.trim(), address: profile.address.trim() } : {}),
+      })
+    } catch (err) {
+      toast('error', 'No se pudo guardar el perfil', err.message)
+      return
+    }
     if (directoryEntry) {
       lms.updateDirectoryUser(user.id, {
         name: profile.name, email: profile.email, phone: profile.phone,

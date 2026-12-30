@@ -69,6 +69,14 @@ export function apiUpdateMe(payload, token) {
   return request('/api/auth/me', { method: 'PUT', headers: authHeaders(token), body: JSON.stringify(payload) })
 }
 
+// Eliminación de cuenta propia (estudiante/cliente) — devuelve
+// { outcome: 'deleted'|'anonymized'|'blocked', reason? }. Un 400 con
+// outcome 'blocked' no es un error de red, es la respuesta esperada cuando
+// hay algo pendiente (curso o pedido en curso).
+export function apiDeleteMe(token) {
+  return request('/api/auth/me', { method: 'DELETE', headers: authHeaders(token) })
+}
+
 // Solo admin. Cuentas reales (sin contraseña); `role` opcional filtra.
 export function apiGetUsers(token, role) {
   return request(`/api/auth/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { headers: authHeaders(token) })

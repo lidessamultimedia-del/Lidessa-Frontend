@@ -22,13 +22,20 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 // ahí. Aquí se leen y guardan en ambos lados para que quede consistente con
 // lo que el admin ve del profesor/estudiante.
 export default function AccountSettings() {
-  const { user, updateProfile, changePassword } = useAuth()
+  const { user, updateProfile, changePassword, deleteAccount } = useAuth()
   const lms = useLMS()
   const { toast } = useToast()
 
   const directoryEntry = lms.directoryById(user.id)
   const isTeacher = directoryEntry?.role === 'profesor'
   const isClient = user.role === 'cliente' || !!user.roles?.includes('cliente')
+  // Solo estudiante/cliente pueden eliminar su propia cuenta (admin/profesor
+  // lo maneja otro admin), y solo si no tienen un rol vinculado adicional —
+  // el backend rechaza igual ese caso, esto es solo para no mostrar un
+  // botón que de entrada sabemos que se va a bloquear.
+  const canSelfDelete = (user.role === 'estudiante' || user.role === 'cliente') && (user.roles?.length ?? 1) <= 1
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const [profile, setProfile] = useState({
     name: user.name, email: user.email, phone: user.phone ?? '',
@@ -104,6 +111,19 @@ export default function AccountSettings() {
       })
     }
     toast('success', 'Perfil actualizado', 'Sus datos se guardaron correctamente.')
+  }
+
+  async function handleDeleteAccount() {
+    setDeleting(true)
+    try {
+      await deleteAccount()
+      toast('success', 'Cuenta eliminada', 'Su cuenta se eliminó correctamente. Hasta pronto.')
+    } catch (err) {
+      toast('error', 'No se pudo eliminar su cuenta', err.message)
+    } finally {
+      setDeleting(false)
+      setConfirmDelete(false)
+    }
   }
 
   async function handlePasswordSubmit(e) {
@@ -258,9 +278,26 @@ export default function AccountSettings() {
         </div>
       </div>
 
+      {canSelfDelete && (
+        <div className="rounded-xl p-6 mt-6" style={{ backgroundColor: 'var(--card)', border: '1px solid #b91c1c' }}>
+          <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: '#b91c1c' }}>Zona de peligro</h3>
+          <p className="text-sm mb-4" style={{ color: 'var(--muted-foreground)' }}>
+            Eliminar su cuenta es permanente. Si tiene un curso o un pedido en curso, no se podrá eliminar hasta que se complete.
+          </p>
+          <button type="button" onClick={() => setConfirmDelete(true)}
+            className="text-xs px-3 py-1.5 rounded-lg font-bold text-white" style={{ backgroundColor: '#b91c1c' }}>
+            Eliminar mi cuenta
+          </button>
+        </div>
+      )}
+
       {showPhoto && user.avatar && <PhotoLightbox user={user} onClose={() => setShowPhoto(false)} />}
       {confirmRemovePhoto && (
         <ConfirmDeleteModal label="su foto de perfil" onConfirm={handleRemoveAvatar} onClose={() => setConfirmRemovePhoto(false)} />
+      )}
+      {confirmDelete && (
+        <ConfirmDeleteModal label="su cuenta de forma permanente" onConfirm={handleDeleteAccount}
+          onClose={() => setConfirmDelete(false)} />
       )}
     </div>
   )

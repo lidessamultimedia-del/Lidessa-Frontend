@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
-  apiLogin, apiRegister, apiMe, apiRefresh, apiLogout, apiInviteAccount,
+  apiLogin, apiRegister, apiMe, apiUpdateMe, apiRefresh, apiLogout, apiInviteAccount,
   apiActivateAccount, apiForgotPassword, apiResetPassword, apiGetUsers, apiAddRole,
 } from '@/shared/lib/api'
 
@@ -257,10 +257,25 @@ export function AuthProvider({ children }) {
     if (user?.id === id) logout()
   }
 
-  function updateProfile(data) {
+  // name/email/phone se guardan de verdad en la cuenta (PUT /api/auth/me) —
+  // antes solo se actualizaba el estado local de la sesión, así que se veía
+  // bien hasta cerrar sesión y volver a entrar, momento en el que se perdía
+  // porque nunca había quedado guardado. El resto de campos (avatar, los
+  // propios de cliente/profesor que no viven en AppUser) siguen siendo solo
+  // locales, cada uno ya persiste por su cuenta donde corresponde.
+  async function updateProfile(data) {
     if (!user) return
-    setSession(s => ({ ...s, user: { ...s.user, ...data } }))
-    setKnownAccounts(prev => prev.map(u => (u.id === user.id ? { ...u, ...data } : u)))
+    let patch = data
+    if (data.name !== undefined || data.email !== undefined || data.phone !== undefined) {
+      const updated = await apiUpdateMe({
+        name: data.name ?? user.name,
+        email: data.email ?? user.email,
+        phone: data.phone ?? user.phone ?? '',
+      }, user.token)
+      patch = { ...data, name: updated.name, email: updated.email, phone: updated.phone }
+    }
+    setSession(s => ({ ...s, user: { ...s.user, ...patch } }))
+    setKnownAccounts(prev => prev.map(u => (u.id === user.id ? { ...u, ...patch } : u)))
   }
 
   // Todavía no hay endpoint de cambio de contraseña con sesión iniciada para

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
-  apiLogin, apiRegister, apiMe, apiUpdateMe, apiRefresh, apiLogout, apiInviteAccount,
+  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiRefresh, apiLogout, apiInviteAccount,
   apiActivateAccount, apiForgotPassword, apiResetPassword, apiGetUsers, apiAddRole,
 } from '@/shared/lib/api'
 
@@ -334,6 +334,18 @@ export function AuthProvider({ children }) {
     if (refreshToken) apiLogout(refreshToken).catch(() => { /* el token vence solo */ })
   }
 
+  // Eliminación de cuenta propia (estudiante/cliente). El backend decide si
+  // bloquea (curso/pedido en curso, devuelve 400 con el motivo), anonimiza o
+  // borra de verdad — acá solo se cierra la sesión si de verdad se procesó.
+  // Un bloqueo (curso/pedido en curso) llega como error HTTP 400, no como
+  // outcome 'blocked' — el backend sí la deja intacta en ese caso, acá solo
+  // se cierra la sesión cuando de verdad se borró/anonimizó.
+  async function deleteAccount() {
+    const result = await apiDeleteMe(user.token)
+    setSession(null)
+    return result
+  }
+
   // Todas las cuentas (sin contraseña), para la vista de Usuarios y Roles del
   // admin y para que el LMS resuelva nombres/avatares. Incluye al usuario de
   // la sesión aunque no esté en el directorio de referencia.
@@ -348,7 +360,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user, initialized, login, register, registerClient, logout, updateProfile, changePassword, requestPasswordReset, verifyResetCode, resetPassword, activateAccount, registeredStudents, allUsers, updateUserRole, createUser, updateUserCredentials, deleteUser,
+      user, initialized, login, register, registerClient, logout, updateProfile, deleteAccount, changePassword, requestPasswordReset, verifyResetCode, resetPassword, activateAccount, registeredStudents, allUsers, updateUserRole, createUser, updateUserCredentials, deleteUser,
       activeRole, setActiveRole, addRoleToAccount,
     }}>
       {children}

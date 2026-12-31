@@ -11,6 +11,7 @@ import ImageLightbox from '@/shared/components/ImageLightbox'
 import Avatar from '@/shared/components/Avatar'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/money'
 import { toDisplayUrl, toFileUrl } from '@/shared/lib/api'
+import { useFileUpload } from '@/shared/lib/useFileUpload'
 import { useToast } from '@/shared/context/ToastContext'
 import { useStudentAlerts } from '@/features/lms/hooks/useStudentAlerts'
 import {
@@ -137,6 +138,22 @@ export default function ClientStore({ theme, setTheme }) {
   const [ordersFilter, setOrdersFilter] = useState('all') // 'all' | 'active' | 'done'
   const bellRef = useRef(null)
   const userMenuRef = useRef(null)
+  const { upload: uploadProof, uploading: uploadingProof } = useFileUpload()
+  const [resubmittingOrderId, setResubmittingOrderId] = useState(null)
+
+  async function handleResubmitProof(orderId, file) {
+    setResubmittingOrderId(orderId)
+    const url = await uploadProof(file, message => toast('error', 'No se pudo subir el comprobante', message))
+    if (url) {
+      try {
+        await supplies.resubmitProof(orderId, url)
+        toast('success', 'Comprobante enviado', 'Lo revisaremos de nuevo pronto.')
+      } catch (err) {
+        toast('error', 'No se pudo enviar el comprobante', err.message)
+      }
+    }
+    setResubmittingOrderId(null)
+  }
 
   const myOrders = supplies.orders
     .filter(o => o.clientId === user.id)
@@ -681,7 +698,14 @@ export default function ClientStore({ theme, setTheme }) {
 
                           {o.paymentNote && (
                             <div className="rounded-lg px-3 py-2.5 mb-3 text-xs leading-relaxed" style={{ backgroundColor: 'rgba(184,134,11,0.12)', border: '1px solid rgba(184,134,11,0.3)', color: '#b8860b' }}>
-                              <strong>Falta completar el pago:</strong> {o.paymentNote.message} Te faltan <strong>{formatCOP(o.paymentNote.amount)}</strong> — transfiere el restante a la misma cuenta Bre-B (Bancolombia, llave 0092362854, Lidessa SAS) y súbenos el nuevo comprobante escribiéndonos por WhatsApp.
+                              <strong>Falta completar el pago:</strong> {o.paymentNote.message} Te faltan <strong>{formatCOP(o.paymentNote.amount)}</strong> — transfiere el restante a la misma cuenta Bre-B (Bancolombia, llave 0092362854, Lidessa SAS) y sube aquí el nuevo comprobante.
+                              <label className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold cursor-pointer"
+                                style={{ backgroundColor: '#b8860b', color: 'white', opacity: uploadingProof && resubmittingOrderId === o.id ? 0.6 : 1 }}>
+                                <ImageIcon size={12} />
+                                {uploadingProof && resubmittingOrderId === o.id ? 'Subiendo…' : 'Subir nuevo comprobante'}
+                                <input type="file" accept="image/*" className="hidden" disabled={uploadingProof}
+                                  onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleResubmitProof(o.id, f) }} />
+                              </label>
                             </div>
                           )}
 

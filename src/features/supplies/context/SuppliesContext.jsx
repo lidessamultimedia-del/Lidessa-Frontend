@@ -4,7 +4,7 @@ import {
   apiGetSupplyProducts, apiGetAllSupplyProducts, apiCreateSupplyProduct, apiUpdateSupplyProduct,
   apiToggleSupplyProductActive, apiDeleteSupplyProduct,
   apiGetSupplyOrders, apiGetMySupplyOrders, apiCreateSupplyOrder, apiUpdateSupplyOrder, apiDeleteSupplyOrder,
-  apiConfirmSupplyOrder, apiRejectSupplyOrder, apiShipSupplyOrder, apiRequestSupplyPaymentShortfall, apiCompleteSupplyOrder,
+  apiConfirmSupplyOrder, apiRejectSupplyOrder, apiShipSupplyOrder, apiRequestSupplyPaymentShortfall, apiCompleteSupplyOrder, apiResubmitSupplyOrderProof,
 } from '@/shared/lib/api'
 
 const SuppliesContext = createContext(null)
@@ -191,6 +191,14 @@ export function SuppliesProvider({ children }) {
     setOrders(prev => prev.map(o => (o.id === id ? updated : o)))
   }
 
+  // El cliente sube un nuevo comprobante sobre su propio pedido cuando el
+  // admin le avisó que el anterior no cubría el total — limpia el aviso para
+  // que vuelva a quedar como pendiente de revisión normal.
+  async function resubmitProof(id, proofImageUrl) {
+    const updated = fromApiOrder(await apiResubmitSupplyOrderProof(id, proofImageUrl, user.token))
+    setOrders(prev => prev.map(o => (o.id === id ? updated : o)))
+  }
+
   function addToCart(product) {
     setCart(prev => {
       const existing = prev.find(it => it.productId === product.id)
@@ -224,7 +232,7 @@ export function SuppliesProvider({ children }) {
     <SuppliesContext.Provider value={{
       loading,
       products, activeProducts, addProduct, updateProduct, deleteProduct, toggleProductActive,
-      orders, createOrder, updateOrder, deleteOrder, confirmOrder, rejectOrder, shipOrder, requestPaymentShortfall, completeOrder, pendingOrdersCount,
+      orders, createOrder, updateOrder, deleteOrder, confirmOrder, rejectOrder, shipOrder, requestPaymentShortfall, completeOrder, resubmitProof, pendingOrdersCount,
       cart, addToCart, changeCartQty, removeFromCart, clearCart, cartCount, cartTotal,
     }}>
       {children}

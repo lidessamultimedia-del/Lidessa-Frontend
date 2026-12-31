@@ -3289,6 +3289,9 @@ export default function AdminDashboard({ theme, setTheme }) {
             onReject={() => setRejectOrderModal(o)}
             onShortfall={() => setPaymentShortfallModal(o)}
             onShip={() => setShipOrderModal(o)}
+            onComplete={() => supplies.completeOrder(o.id)
+              .then(() => toast('success', 'Pedido entregado', `${orderNumber(o)} · ${o.customerName}`))
+              .catch(err => toast('error', 'No se pudo marcar como entregado', err.message))}
             onViewImage={img => setLightboxImage(img)}
           />
         )

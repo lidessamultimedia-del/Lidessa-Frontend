@@ -82,6 +82,25 @@ export function apiGetUsers(token, role) {
   return request(`/api/auth/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { headers: authHeaders(token) })
 }
 
+// Solo admin. Edita nombre/correo/teléfono/documento/dirección de otra
+// cuenta. Cada campo es opcional: solo manda los que cambiaron.
+export function apiAdminUpdateUser(userId, payload, token) {
+  return request(`/api/auth/users/${userId}`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  })
+}
+
+// Solo admin. Corrige el rol principal de una cuenta.
+export function apiSetUserRole(userId, role, token) {
+  return request(`/api/auth/users/${userId}/role`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify({ role }),
+  })
+}
+
 // Solo admin. Elimina cualquier cuenta (profesor/estudiante/cliente) — el
 // backend decide si bloquea, anonimiza o borra de verdad según su historial.
 export function apiDeleteUser(userId, token) {

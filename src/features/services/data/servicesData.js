@@ -956,7 +956,7 @@ export const servicesData = [
     category: 'Supervisión e interventoría',
     title: 'Supervisión e Interventoría',
     description: 'Prestamos servicios de supervisión técnica, administrativa y financiera, e interventoría integral —técnica, administrativa, financiera y jurídica— de proyectos de obra civil e infraestructura, garantizando el cumplimiento del objeto contractual y velando por los intereses del contratante en cada etapa del proyecto.',
-    hero: '/assets/programacion.jpg',
+    hero: '/assets/thumbs/supervicon e  interventoria.jpg',
     tabs: [
       {
         label: 'Gestión',

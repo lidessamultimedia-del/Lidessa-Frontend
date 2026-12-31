@@ -28,6 +28,7 @@ export default function AccountSettings() {
 
   const directoryEntry = lms.directoryById(user.id)
   const isTeacher = directoryEntry?.role === 'profesor'
+  const isStudent = directoryEntry?.role === 'estudiante'
   const isClient = user.role === 'cliente' || !!user.roles?.includes('cliente')
   // Solo estudiante/cliente pueden eliminar su propia cuenta (admin/profesor
   // lo maneja otro admin), y solo si no tienen un rol vinculado adicional —
@@ -107,7 +108,7 @@ export default function AccountSettings() {
     if (directoryEntry) {
       lms.updateDirectoryUser(user.id, {
         name: profile.name, email: profile.email, phone: profile.phone,
-        ...(isTeacher ? { documentType: profile.documentType, documentNumber: profile.documentNumber.trim() } : {}),
+        ...((isTeacher || isStudent) ? { documentType: profile.documentType, documentNumber: profile.documentNumber.trim() } : {}),
       })
     }
     toast('success', 'Perfil actualizado', 'Sus datos se guardaron correctamente.')
@@ -201,9 +202,9 @@ export default function AccountSettings() {
                   className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"
                   style={{ backgroundColor: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--foreground)' }} />
               </FormField>
-              {isTeacher && (
+              {(isTeacher || isStudent) && (
                 <div className="grid grid-cols-2 gap-3">
-                  <FormField label="Tipo de documento" error={profileErrors.documentType}>
+                  <FormField label="Tipo de documento" error={profileErrors.documentType} helperText={isStudent ? 'Opcional' : undefined}>
                     <select value={profile.documentType}
                       onChange={e => { setProfile(f => ({ ...f, documentType: e.target.value })); setProfileErrors(f => ({ ...f, documentType: null })) }}
                       className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"
@@ -212,7 +213,7 @@ export default function AccountSettings() {
                       {lms.documentTypes.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
                     </select>
                   </FormField>
-                  <FormField label="Número de documento" error={profileErrors.documentNumber}>
+                  <FormField label="Número de documento" error={profileErrors.documentNumber} helperText={isStudent ? 'Opcional' : undefined}>
                     <input value={profile.documentNumber}
                       onChange={e => { setProfile(f => ({ ...f, documentNumber: e.target.value })); setProfileErrors(f => ({ ...f, documentNumber: null })) }}
                       className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"

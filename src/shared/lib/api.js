@@ -624,3 +624,11 @@ export function apiRequestSupplyPaymentShortfall(id, payload, token) {
 export function apiCompleteSupplyOrder(id, token) {
   return request(`/api/supplies/orders/${id}/complete`, { method: 'PATCH', headers: authHeaders(token) })
 }
+
+// El cliente sube un nuevo comprobante sobre el mismo pedido cuando el admin
+// le avisó que el anterior no cubría el total.
+export function apiResubmitSupplyOrderProof(id, proofImageUrl, token) {
+  return request(`/api/supplies/orders/${id}/proof`, {
+    method: 'PATCH', headers: authHeaders(token), body: JSON.stringify({ proofImageUrl }),
+  })
+}

@@ -516,9 +516,13 @@ export function LMSProvider({ children }) {
     setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, active: updated.active } : u) }))
   }
   // Antes solo quitaba a la persona de la vista local — nunca se borraba de
-  // verdad, seguía pudiendo iniciar sesión igual.
+  // verdad, seguía pudiendo iniciar sesión igual. Una ficha sin cuenta real
+  // todavía (id local "u<timestamp>", antes de invitarla) no existe en el
+  // backend — intentar borrarla ahí siempre fallaría (404) sin necesidad.
   async function deleteDirectoryUser(id) {
-    await apiDeleteUser(Number(id), user.token)
+    if (isApiAccount({ id }) && user?.token) {
+      await apiDeleteUser(Number(id), user.token)
+    }
     setState(s => ({
       ...s,
       directory: s.directory.filter(u => u.id !== id),

@@ -1,8 +1,4 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import {
-  seedDirectory, seedCourses, seedTopics, seedLessons, seedAssignments, seedSubmissions, seedLessonProgress,
-  seedQuizzes, seedQuizAttempts,
-} from '../data/seed'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import {
   apiGetSubmission, apiSaveSubmission, apiMarkSubmissionSeen, apiGradeSubmission,
@@ -35,15 +31,15 @@ export const ASSIGNMENT_WEIGHT = 1
 export const QUIZ_WEIGHT = 2
 
 const defaultState = {
-  directory: seedDirectory,
-  courses: seedCourses,
-  topics: seedTopics,
-  lessons: seedLessons,
-  assignments: seedAssignments,
-  submissions: seedSubmissions,
-  lessonProgress: seedLessonProgress,
-  quizzes: seedQuizzes,
-  quizAttempts: seedQuizAttempts,
+  directory: [],
+  courses: [],
+  topics: [],
+  lessons: [],
+  assignments: [],
+  submissions: [],
+  lessonProgress: [],
+  quizzes: [],
+  quizAttempts: [],
   // Siempre vienen de la API (GET /api/document-types exige sesión) — no hay
   // un caso de "tipo de documento creado sin conexión" como sí existe para
   // cursos, así que empieza vacío y fetchRemoteLms lo llena.

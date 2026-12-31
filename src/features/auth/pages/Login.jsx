@@ -49,9 +49,10 @@ function LoginForm() {
       const user = await login(form.email, form.password)
       toast('success', `¡Bienvenido${user?.name ? ', ' + user.name.split(' ')[0] : ''}!`, 'Has iniciado sesión correctamente.')
       navigate(ROLE_HOME[user?.role] ?? '/')
-    } catch {
-      setError('Correo o contraseña incorrectos. Intente de nuevo.')
-      toast('error', 'Credenciales incorrectas', 'Verifique su correo y contraseña.')
+    } catch (err) {
+      const message = err.message || 'Correo o contraseña incorrectos. Intente de nuevo.'
+      setError(message)
+      toast('error', 'No se pudo iniciar sesión', message)
     } finally {
       setLoading(false)
     }

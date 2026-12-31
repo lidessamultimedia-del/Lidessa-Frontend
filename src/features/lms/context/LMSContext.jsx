@@ -10,7 +10,7 @@ import {
   apiGetQuizzes, apiCreateQuiz, apiUpdateQuiz, apiDeleteQuiz,
   apiGetAssignments, apiCreateAssignment, apiUpdateAssignment, apiDeleteAssignment,
   apiGetSubmissions, apiAllowSubmissionRetry,
-  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact,
+  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact, apiSetUserActive,
   apiSendMessage, apiGetThread, apiMarkThreadRead, apiGetStaffConversations, apiGetStudentConversations,
   apiGetCertifications, apiMarkCertification, apiUnmarkCertification,
   apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
@@ -253,7 +253,7 @@ function fromApiQuiz(q) {
 // no en la cuenta de acceso.
 function toDirectoryEntry(u, profile) {
   return {
-    id: String(u.id), name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, active: true,
+    id: String(u.id), name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, active: u.active ?? true,
     joined: profile?.joinedDate ?? '',
     documentType: profile?.documentTypeName ?? '',
     documentNumber: profile?.documentNumber ?? '',
@@ -506,8 +506,14 @@ export function LMSProvider({ children }) {
     }
     setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, ...data, profileRemoteId } : u) }))
   }
-  function toggleDirectoryUserActive(id) {
-    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, active: !u.active } : u) }))
+  // Antes solo cambiaba el estado local — el admin veía "Activo"/"Inactivo"
+  // pero la cuenta real seguía pudiendo (o no) iniciar sesión igual, porque
+  // nunca se avisaba al backend.
+  async function toggleDirectoryUserActive(id) {
+    const current = directory.find(u => u.id === id)
+    if (!current || !user?.token) return
+    const updated = await apiSetUserActive(Number(id), !current.active, user.token)
+    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, active: updated.active } : u) }))
   }
   function deleteDirectoryUser(id) {
     setState(s => ({

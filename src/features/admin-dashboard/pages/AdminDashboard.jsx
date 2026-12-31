@@ -654,7 +654,7 @@ export default function AdminDashboard({ theme, setTheme }) {
         if (hasAccount) {
           const creds = { name: directoryData.name, email: directoryData.email, phone: directoryData.phone }
           if (password) creds.password = password
-          updateUserCredentials(userId, creds)
+          await updateUserCredentials(userId, creds)
         } else if (password) {
           invited = await createUser({ name: directoryData.name, email: directoryData.email, phone: directoryData.phone, role: directoryData.role })
         }
@@ -684,9 +684,14 @@ export default function AdminDashboard({ theme, setTheme }) {
     setDirectoryModal(null)
   }
 
-  function handleRoleChange(target, newRole) {
+  async function handleRoleChange(target, newRole) {
     if (newRole === target.role) return
-    updateUserRole(target.id, newRole)
+    try {
+      await updateUserRole(target.id, newRole)
+    } catch (err) {
+      toast('error', 'No se pudo cambiar el rol', err.message)
+      return
+    }
     // Mantiene sincronizado el directorio del LMS si esta persona ya tenía
     // una ficha ahí (para que Profesores/Estudiantes y los cursos reflejen
     // el rol nuevo en vez de quedarse con el viejo).
@@ -728,7 +733,7 @@ export default function AdminDashboard({ theme, setTheme }) {
     } else {
       const target = accountModal.account
       try {
-        updateUserCredentials(target.id, password ? { ...fields, password } : fields)
+        await updateUserCredentials(target.id, password ? { ...fields, password } : fields)
       } catch (err) {
         toast('error', 'No se pudo actualizar el acceso', err.message)
         return
@@ -3151,7 +3156,7 @@ export default function AdminDashboard({ theme, setTheme }) {
                 await createUser({ ...data, role: 'cliente' })
                 toast('success', 'Cliente creado', data.name)
               } else {
-                updateUserCredentials(clientModal.id, data)
+                await updateUserCredentials(clientModal.id, data)
                 toast('success', 'Cliente actualizado', data.name)
               }
               setClientModal(null)

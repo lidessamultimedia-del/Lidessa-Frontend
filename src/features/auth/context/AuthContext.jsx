@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
-  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiDeleteUser, apiRefresh, apiLogout, apiInviteAccount,
+  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiDeleteUser, apiAdminUpdateUser, apiSetUserRole,
+  apiRefresh, apiLogout, apiInviteAccount,
   apiActivateAccount, apiForgotPassword, apiResetPassword, apiGetUsers, apiAddRole,
 } from '@/shared/lib/api'
 
@@ -234,17 +235,32 @@ export function AuthProvider({ children }) {
   // Cuentas de la API: el backend todavía no tiene endpoint para editar
   // datos de perfil de otra cuenta, así que solo cambia la vista local (y
   // una contraseña nueva se rechaza en vez de fingir que se guardó).
-  function updateUserCredentials(id, data) {
+  // name/email/phone/documentNumber/address se guardan de verdad (PUT
+  // /api/auth/users/{id}); otros campos del panel (ej. documentType de
+  // profesor/estudiante, que vive en PersonProfile) siguen siendo solo
+  // locales porque no tienen esa columna en AppUser.
+  async function updateUserCredentials(id, data) {
     if (data.password) {
       throw new Error('Todavía no se puede cambiar la contraseña de otra cuenta. La persona puede usar "¿Olvidó su contraseña?".')
     }
-    setKnownAccounts(prev => prev.map(u => (u.id === id ? { ...u, ...data } : u)))
+    const { name, email, phone, documentNumber, address } = data
+    const backendFields = { name, email, phone, documentNumber, address }
+    const hasBackendField = Object.values(backendFields).some(v => v !== undefined)
+    let patch = data
+    if (hasBackendField) {
+      const updated = await apiAdminUpdateUser(Number(id), backendFields, user.token)
+      patch = { ...data, name: updated.name, email: updated.email, phone: updated.phone, documentNumber: updated.documentNumber, address: updated.address }
+    }
+    setKnownAccounts(prev => prev.map(u => (u.id === id ? { ...u, ...patch } : u)))
   }
 
-  // Mismo límite que updateUserCredentials: solo cambia la vista local.
-  function updateUserRole(id, role) {
-    setKnownAccounts(prev => prev.map(u => (u.id === id ? { ...u, role } : u)))
-    if (user?.id === id) setSession(s => ({ ...s, user: { ...s.user, role } }))
+  // Antes solo cambiaba la vista local del panel — la cuenta real seguía con
+  // el rol viejo (ej. seguía entrando al panel de profesor aunque el admin
+  // la hubiera "pasado" a estudiante).
+  async function updateUserRole(id, role) {
+    const updated = await apiSetUserRole(Number(id), role, user.token)
+    setKnownAccounts(prev => prev.map(u => (u.id === id ? { ...u, role: updated.role, roles: updated.roles } : u)))
+    if (user?.id === id) setSession(s => ({ ...s, user: { ...s.user, role: updated.role, roles: updated.roles } }))
   }
 
   // Antes solo quitaba la cuenta de la vista local — nunca se borraba de

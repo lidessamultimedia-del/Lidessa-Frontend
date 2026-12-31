@@ -16,6 +16,7 @@ import NotFound from '@/shared/components/NotFound'
 import Login from '@/features/auth/pages/Login'
 import Register from '@/features/auth/pages/Register'
 import ForgotPassword from '@/features/auth/pages/ForgotPassword'
+import ActivateAccount from '@/features/auth/pages/ActivateAccount'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { COURSES_ENABLED, CATALOG_ENABLED, LOGIN_ENABLED } from '@/shared/lib/features'
 
@@ -105,6 +106,7 @@ export default function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/registro" element={<Register />} />
       <Route path="/recuperar-contrasena" element={<ForgotPassword />} />
+      <Route path="/activar-cuenta" element={<ActivateAccount />} />
       <Route path="/admin" element={
         <ProtectedRoute roles={['admin']}>
           <Suspense fallback={<PanelLoading />}>

@@ -6,17 +6,6 @@ import {
 
 const AuthContext = createContext(null)
 
-// Directorio de referencia (sin contraseñas): solo sirve para que el LMS mock
-// encuentre nombres/avatares y al admin de los mensajes por id. Las cuentas
-// reales de admin/profesor/estudiante/cliente viven en el backend y se
-// recargan de verdad (ver fetchKnownAccounts) apenas hay sesión de admin;
-// esto es solo el relleno inicial antes de que esa carga termine.
-const REFERENCE_ACCOUNTS = [
-  { id: '1', name: 'Admin Lidessa', email: 'admin@lidessa.co', role: 'admin', phone: '+57 300 123 4567', unreadNotifications: 5 },
-  { id: 't1', name: 'Carlos Rodríguez', email: 'profesor@lidessa.co', role: 'profesor', phone: '+57 301 555 0102', unreadNotifications: 3 },
-  { id: 's1', name: 'Juan Pérez', email: 'estudiante@lidessa.co', role: 'estudiante', phone: '+57 302 555 0199', unreadNotifications: 2 },
-]
-
 // La sesión vive en sessionStorage a propósito: así se olvida sola al cerrar
 // la pestaña/navegador en vez de quedar iniciada para siempre.
 // Forma: { user: { ...datos, token, roles, activeRole }, refreshToken, expiresAt }.
@@ -77,7 +66,7 @@ export function AuthProvider({ children }) {
   // Cuentas de la API: se recargan de verdad cuando hay sesión de admin (ver
   // fetchKnownAccounts más abajo); mientras tanto, solo el directorio de
   // referencia y lo que esta pestaña haya creado/visto.
-  const [knownAccounts, setKnownAccounts] = useState(REFERENCE_ACCOUNTS)
+  const [knownAccounts, setKnownAccounts] = useState([])
   const [resetCodes, setResetCodes] = useState({})
   // El refresh token rota en cada uso: si dos llamadas lo usan a la vez (p. ej.
   // StrictMode montando dos veces el efecto de restauración), la segunda

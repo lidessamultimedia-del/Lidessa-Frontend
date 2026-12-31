@@ -1139,7 +1139,12 @@ export default function AdminDashboard({ theme, setTheme }) {
             const firstName = user?.name?.split(' ')[0] ?? ''
             const todayLabel = now.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-            const pqrsfPending = pqrsfTickets.filter(p => p.status === 'Pendiente')
+            // Solo las identificadas cuentan como "sin responder" — las
+            // anónimas nunca se pueden responder (no hay a quién), viven
+            // aparte en su propia sección y antes se contaban aquí también,
+            // haciendo que este número no coincidiera con lo que se ve en
+            // "Prioritarios pendientes" de la pestaña PQRSF.
+            const pqrsfPending = pqrsfTickets.filter(p => isIdentified(p) && p.status === 'Pendiente')
             const pqrsfAnonUnread = pqrsfTickets.filter(p => !isIdentified(p) && !p.read)
             const activeCatalogCourses = catalogCourses.filter(c => c.published)
             const coursesWithoutTeacher = catalogCourses.filter(c => c.published && !c.teacherId)

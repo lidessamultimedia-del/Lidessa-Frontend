@@ -698,8 +698,10 @@ export default function ClientStore({ theme, setTheme }) {
 
                           {o.paymentNote && (
                             <div className="rounded-lg px-3 py-2.5 mb-3 text-xs leading-relaxed" style={{ backgroundColor: 'rgba(184,134,11,0.12)', border: '1px solid rgba(184,134,11,0.3)', color: '#b8860b' }}>
-                              <strong>Falta completar el pago:</strong> {o.paymentNote.message} Te faltan <strong>{formatCOP(o.paymentNote.amount)}</strong> — transfiere el restante a la misma cuenta Bre-B (Bancolombia, llave 0092362854, Lidessa SAS) y sube aquí el nuevo comprobante.
-                              <label className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold cursor-pointer"
+                              <p>
+                                <strong>Falta completar el pago:</strong> {o.paymentNote.message} Te faltan <strong>{formatCOP(o.paymentNote.amount)}</strong> — transfiere el restante a la misma cuenta Bre-B (Bancolombia, llave 0092362854, Lidessa SAS) y sube aquí el nuevo comprobante.
+                              </p>
+                              <label className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold cursor-pointer"
                                 style={{ backgroundColor: '#b8860b', color: 'white', opacity: uploadingProof && resubmittingOrderId === o.id ? 0.6 : 1 }}>
                                 <ImageIcon size={12} />
                                 {uploadingProof && resubmittingOrderId === o.id ? 'Subiendo…' : 'Subir nuevo comprobante'}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import FormField, { errorInputStyle } from '@/shared/components/FormField'
-import { Upload, FileText, X } from '@/shared/components/Icons'
+import { Upload, FileText, X, Eye } from '@/shared/components/Icons'
+import { toFileUrl } from '@/shared/lib/api'
 
 // El material se guarda como base64 directo en memoria (sin backend de
 // archivos todavía) — se limita el tamaño de cada archivo para no inflar el
@@ -15,6 +16,7 @@ export default function LessonFormModal({ lesson, topics = [], initialTopicId, o
     topicId: lesson?.topicId ?? initialTopicId ?? topics[0]?.id ?? '',
     fileName: lesson?.fileName ?? '',
     fileData: lesson?.fileData ?? '',
+    fileUrl: lesson?.fileUrl ?? '',
     fileSize: lesson?.fileSize ?? 0,
     publishAt: lesson?.publishAt ?? '',
   })
@@ -54,7 +56,13 @@ export default function LessonFormModal({ lesson, topics = [], initialTopicId, o
                 <FileText size={16} style={{ color: 'var(--primary)' }} />
                 <span className="text-sm flex-1 truncate" style={{ color: 'var(--foreground)' }}>{form.fileName}</span>
                 <span className="text-xs shrink-0" style={{ color: 'var(--muted-foreground)' }}>{(form.fileSize / 1024).toFixed(0)} KB</span>
-                <button type="button" onClick={() => setForm(f => ({ ...f, fileName: '', fileData: '', fileSize: 0 }))}
+                {(form.fileData || form.fileUrl) && (
+                  <a href={form.fileData || toFileUrl(form.fileUrl)} target="_blank" rel="noreferrer"
+                    className="shrink-0 p-1 rounded" style={{ color: 'var(--primary)' }} title="Ver archivo">
+                    <Eye size={14} />
+                  </a>
+                )}
+                <button type="button" onClick={() => setForm(f => ({ ...f, fileName: '', fileData: '', fileUrl: '', fileSize: 0 }))}
                   className="shrink-0 p-1 rounded" style={{ color: '#dc2626' }} title="Quitar archivo">
                   <X size={14} />
                 </button>
@@ -75,7 +83,7 @@ export default function LessonFormModal({ lesson, topics = [], initialTopicId, o
                   }
                   const reader = new FileReader()
                   reader.onload = () => {
-                    setForm(f => ({ ...f, fileName: file.name, fileData: reader.result, fileSize: file.size }))
+                    setForm(f => ({ ...f, fileName: file.name, fileData: reader.result, fileUrl: '', fileSize: file.size }))
                     setErrors(er => ({ ...er, file: null }))
                   }
                   reader.readAsDataURL(file)

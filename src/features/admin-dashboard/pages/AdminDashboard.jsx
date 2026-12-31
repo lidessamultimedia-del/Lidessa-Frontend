@@ -557,9 +557,13 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo eliminar', err.message)
       }
     } else if (deleteConfirm.type === 'directory') {
-      if (allUsers.some(u => u.id === deleteConfirm.id)) deleteUser(deleteConfirm.id)
-      lms.deleteDirectoryUser(deleteConfirm.id)
-      toast('success', 'Usuario eliminado', deleteConfirm.label)
+      try {
+        if (allUsers.some(u => u.id === deleteConfirm.id)) await deleteUser(deleteConfirm.id)
+        else await lms.deleteDirectoryUser(deleteConfirm.id)
+        toast('success', 'Usuario eliminado', deleteConfirm.label)
+      } catch (err) {
+        toast('error', 'No se pudo eliminar', err.message)
+      }
     } else if (deleteConfirm.type === 'service') {
       try {
         await deleteService(deleteConfirm.id)
@@ -602,13 +606,20 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo eliminar el pedido', err.message)
       }
     } else if (deleteConfirm.type === 'account') {
-      deleteUser(deleteConfirm.id)
-      if (lms.directory.some(d => d.id === deleteConfirm.id)) lms.deleteDirectoryUser(deleteConfirm.id)
-      if (accountDetail === deleteConfirm.id) setAccountDetail(null)
-      toast('success', 'Usuario eliminado', deleteConfirm.label)
+      try {
+        await deleteUser(deleteConfirm.id)
+        if (accountDetail === deleteConfirm.id) setAccountDetail(null)
+        toast('success', 'Usuario eliminado', deleteConfirm.label)
+      } catch (err) {
+        toast('error', 'No se pudo eliminar', err.message)
+      }
     } else if (deleteConfirm.type === 'client') {
-      deleteUser(deleteConfirm.id)
-      toast('success', 'Cliente eliminado', deleteConfirm.label)
+      try {
+        await deleteUser(deleteConfirm.id)
+        toast('success', 'Cliente eliminado', deleteConfirm.label)
+      } catch (err) {
+        toast('error', 'No se pudo eliminar', err.message)
+      }
     } else {
       toast('success', 'Elemento eliminado', 'El registro fue eliminado correctamente.')
     }

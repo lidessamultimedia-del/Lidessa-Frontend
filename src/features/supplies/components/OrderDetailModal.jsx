@@ -37,7 +37,7 @@ function Label({ children }) {
 
 // Detalle completo de un pedido + acciones del flujo (confirmar, rechazar,
 // avisar pago incompleto, despachar) y CRUD (editar / eliminar).
-export default function OrderDetailModal({ order: o, onClose, onEdit, onDelete, onConfirm, onReject, onShortfall, onShip, onViewImage }) {
+export default function OrderDetailModal({ order: o, onClose, onEdit, onDelete, onConfirm, onReject, onShortfall, onShip, onComplete, onViewImage }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6"
       style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}
@@ -175,7 +175,12 @@ export default function OrderDetailModal({ order: o, onClose, onEdit, onDelete, 
             </button>
           )}
           {o.status === 'shipped' && (
-            <p className="text-xs text-center" style={{ color: 'var(--muted-foreground)' }}>Esperando que el cliente confirme que ya le llegó.</p>
+            <>
+              <button onClick={onComplete} className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm font-bold text-white" style={{ backgroundColor: '#16a34a' }}>
+                <Check size={14} /> Marcar como entregado
+              </button>
+              <p className="text-xs text-center mt-2" style={{ color: 'var(--muted-foreground)' }}>O espera a que el cliente confirme que ya le llegó.</p>
+            </>
           )}
         </div>
 

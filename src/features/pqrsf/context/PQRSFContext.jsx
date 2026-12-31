@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import {
-  apiCreatePqrsf, apiGetPqrsfTickets, apiChangePqrsfStatus, apiRespondPqrsf, apiMarkPqrsfRead,
+  apiCreatePqrsf, apiGetPqrsfTickets, apiChangePqrsfStatus, apiRespondPqrsf, apiMarkPqrsfRead, apiDeletePqrsf,
 } from '@/shared/lib/api'
 
 const PQRSFContext = createContext(null)
@@ -111,8 +111,15 @@ export function PQRSFProvider({ children }) {
     return { emailSent: updated.emailSent }
   }
 
+  // Solo se borran PQRSF ya respondidas — el backend también lo exige.
+  async function deleteTicket(id) {
+    const remoteId = remoteIdOf(id)
+    await apiDeletePqrsf(remoteId, adminToken)
+    setTickets(prev => prev.filter(t => t.remoteId !== remoteId))
+  }
+
   return (
-    <PQRSFContext.Provider value={{ tickets, error, addTicket, changeStatus, markRead, respondTicket }}>
+    <PQRSFContext.Provider value={{ tickets, error, addTicket, changeStatus, markRead, respondTicket, deleteTicket }}>
       {children}
     </PQRSFContext.Provider>
   )

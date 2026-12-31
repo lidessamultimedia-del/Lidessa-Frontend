@@ -122,7 +122,7 @@ export default function AdminDashboard({ theme, setTheme }) {
   const { toast } = useToast()
   const navigate = useNavigate()
   const { posts: blogPosts, addPost, updatePost, deletePost } = useBlog()
-  const { tickets: pqrsfTickets, changeStatus: changePQRSFStatus, markRead: markPQRSFRead, respondTicket: respondPQRSF } = usePQRSF()
+  const { tickets: pqrsfTickets, changeStatus: changePQRSFStatus, markRead: markPQRSFRead, respondTicket: respondPQRSF, deleteTicket: pqrsfDeleteTicket } = usePQRSF()
   const lms = useLMS()
   const catalogCourses = lms.listedCourses
   const { services, addService, updateService, deleteService, toggleServiceActive, categories: serviceCategories, addCategory, updateCategory, toggleCategoryActive, deleteCategory } = useServicesData()
@@ -322,6 +322,7 @@ export default function AdminDashboard({ theme, setTheme }) {
   const [catalogPage, setCatalogPage] = useState(1)
   const [pqrsfPage, setPqrsfPage] = useState(1)
   const [pqrsfAnonPage, setPqrsfAnonPage] = useState(1)
+  const [pqrsfRespondedPage, setPqrsfRespondedPage] = useState(1)
   const [certReadyPage, setCertReadyPage] = useState(1)
   const [certHistoryPage, setCertHistoryPage] = useState(1)
   const [lmsCoursesPage, setLmsCoursesPage] = useState(1)
@@ -586,6 +587,13 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('success', 'Categoría eliminada', deleteConfirm.label)
       } catch (err) {
         toast('error', 'No se pudo eliminar la categoría', err.message)
+      }
+    } else if (deleteConfirm.type === 'pqrsf') {
+      try {
+        await pqrsfDeleteTicket(deleteConfirm.id)
+        toast('success', 'PQRSF eliminada', deleteConfirm.label)
+      } catch (err) {
+        toast('error', 'No se pudo eliminar', err.message)
       }
     } else if (deleteConfirm.type === 'documentType') {
       lms.deleteDocumentType(deleteConfirm.id)
@@ -1847,13 +1855,19 @@ export default function AdminDashboard({ theme, setTheme }) {
             const matches = p => !q || [p.id, p.from, p.subject, p.email, p.type].some(v => v?.toLowerCase().includes(q))
             const identifiedTickets = pqrsfTickets
               .filter(isIdentified)
+              .filter(p => p.status !== 'Respondida')
               .filter(matches)
               .sort((a, b) => (a.status === 'Pendiente') === (b.status === 'Pendiente') ? b.date.localeCompare(a.date) : a.status === 'Pendiente' ? -1 : 1)
+            const respondedTickets = pqrsfTickets
+              .filter(p => p.status === 'Respondida')
+              .filter(matches)
+              .sort((a, b) => (b.respondedAt ?? '').localeCompare(a.respondedAt ?? ''))
             const anonymousTickets = pqrsfTickets
               .filter(p => !isIdentified(p))
               .filter(matches)
               .sort((a, b) => b.date.localeCompare(a.date))
             const { pageItems: pagedIdentified, totalPages: identifiedTotalPages, safePage: identifiedSafePage } = paginate(identifiedTickets, pqrsfPage)
+            const { pageItems: pagedResponded, totalPages: respondedTotalPages, safePage: respondedSafePage } = paginate(respondedTickets, pqrsfRespondedPage)
             const { pageItems: pagedAnonymous, totalPages: anonTotalPages, safePage: anonSafePage } = paginate(anonymousTickets, pqrsfAnonPage)
             const pendingCount = pqrsfTickets.filter(p => isIdentified(p) && p.status === 'Pendiente').length
             const respondedCount = pqrsfTickets.filter(p => p.status === 'Respondida').length
@@ -1958,6 +1972,67 @@ export default function AdminDashboard({ theme, setTheme }) {
                   )}
                 </div>
                 <Pagination page={identifiedSafePage} totalPages={identifiedTotalPages} onChange={setPqrsfPage} />
+
+                <div className="flex items-center gap-2 mb-1 mt-6">
+                  <span style={{ color: '#16a34a' }}><Check size={16} /></span>
+                  <h3 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--foreground)' }}>Respondidas</h3>
+                  <span className="text-xs font-bold rounded-full px-1.5" style={{ backgroundColor: 'rgba(22,163,74,0.1)', color: '#16a34a' }}>{respondedTickets.length}</span>
+                </div>
+                <p className="text-xs mb-3" style={{ color: 'var(--muted-foreground)' }}>
+                  Ya se les respondió — se pueden eliminar de aquí cuando ya no hagan falta.
+                </p>
+                <div className="rounded-xl overflow-hidden mb-2 shadow-sm" style={{ border: '1px solid var(--border)' }}>
+                  {pagedResponded.map((p, i, arr) => {
+                    const typeStyle = PQRSF_TYPE_STYLES[p.type] ?? { color: 'var(--primary)', icon: MessageCircle }
+                    return (
+                    <div key={p.id} style={{
+                      display: 'flex', gap: 12, padding: '16px', alignItems: 'flex-start',
+                      borderBottom: i < arr.length - 1 ? '1px solid var(--border)' : 'none',
+                      borderLeft: `3px solid ${statusColor[p.status]}`,
+                      backgroundColor: 'var(--card)',
+                    }}>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                          <span className="text-xs font-bold" style={{ color: 'var(--muted-foreground)' }}>{p.id}</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-bold"
+                            style={{ backgroundColor: `${statusColor[p.status]}1a`, color: statusColor[p.status] }}>
+                            {p.status}
+                          </span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-semibold flex items-center gap-1" style={{ backgroundColor: `${typeStyle.color}1a`, color: typeStyle.color }}>
+                            <typeStyle.icon size={11} /> {p.type}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold mb-0.5" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-display)' }}>{p.subject}</p>
+                        <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{p.from} · {p.email} · {p.date}</p>
+                        {p.response && (
+                          <p className="text-xs mt-2 p-2.5 rounded-lg wrap-break-word" style={{ color: 'var(--muted-foreground)', backgroundColor: 'var(--muted)', borderLeft: '3px solid #16a34a' }}>
+                            <strong style={{ color: 'var(--foreground)' }}>Respuesta:</strong> {p.response}
+                            {p.emailSent && <span style={{ color: '#16a34a' }}> · Aviso enviado</span>}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-2 shrink-0">
+                        <button onClick={() => setPqrsfReplyModal(p)}
+                          className="text-xs px-3 py-1.5 rounded-lg font-bold transition-opacity hover:opacity-80"
+                          style={{ border: '1px solid var(--border)', color: 'var(--foreground)' }}>
+                          Editar respuesta
+                        </button>
+                        <button onClick={() => setDeleteConfirm({ type: 'pqrsf', id: p.id, label: p.subject })}
+                          className="text-xs px-3 py-1.5 rounded-lg font-bold transition-opacity hover:opacity-80"
+                          style={{ border: '1px solid #dc2626', color: '#dc2626' }}>
+                          Eliminar
+                        </button>
+                      </div>
+                    </div>
+                    )
+                  })}
+                  {respondedTickets.length === 0 && (
+                    <p className="text-sm px-4 py-6 text-center" style={{ color: 'var(--muted-foreground)', backgroundColor: 'var(--card)' }}>
+                      {pqrsfSearch ? 'Nada coincide con esa búsqueda.' : 'Todavía no hay PQRSF respondidas.'}
+                    </p>
+                  )}
+                </div>
+                <Pagination page={respondedSafePage} totalPages={respondedTotalPages} onChange={setPqrsfRespondedPage} />
 
                 <div className="flex items-center gap-2 mb-1 mt-6">
                   <span style={{ color: 'var(--muted-foreground)' }}><Inbox size={16} /></span>

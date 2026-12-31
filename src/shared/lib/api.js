@@ -266,6 +266,12 @@ export function apiGetMyCourses(token) {
   return request('/api/courses/mine', { headers: authHeaders(token) })
 }
 
+// Catálogo público de CEET (/formacion) — sin login, solo cursos listados y
+// publicados.
+export function apiGetCourseCatalog() {
+  return request('/api/courses/catalog')
+}
+
 // Solo admin.
 export function apiCreateCourse(payload, token) {
   return request('/api/courses', { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload) })

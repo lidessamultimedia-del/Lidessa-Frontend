@@ -10,7 +10,7 @@ import {
   apiGetQuizzes, apiCreateQuiz, apiUpdateQuiz, apiDeleteQuiz,
   apiGetAssignments, apiCreateAssignment, apiUpdateAssignment, apiDeleteAssignment,
   apiGetSubmissions, apiAllowSubmissionRetry,
-  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact, apiSetUserActive, apiDeleteUser,
+  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact, apiSetUserActive, apiDeleteUser, apiGetCourseCatalog,
   apiSendMessage, apiGetThread, apiMarkThreadRead, apiGetStaffConversations, apiGetStudentConversations,
   apiGetCertifications, apiMarkCertification, apiUnmarkCertification,
   apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
@@ -458,6 +458,25 @@ export function LMSProvider({ children }) {
     return () => { cancelled = true }
     // Solo cuando cambia la sesión (token), no en cada render del usuario.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.token])
+
+  // Catálogo público de CEET (/formacion): el efecto de arriba solo corre
+  // con sesión real de admin/profesor/estudiante — un visitante sin cuenta
+  // (o un cliente puro de Suministros) nunca disparaba ninguna carga de
+  // cursos, así que publicCourses se quedaba vacío para siempre y la página
+  // pública nunca mostraba ningún curso, aunque ya estuviera publicado.
+  useEffect(() => {
+    const roles = user?.roles ?? (user?.role ? [user.role] : [])
+    if (user?.token && roles.some(r => r === 'admin' || r === 'profesor' || r === 'estudiante')) return
+    let cancelled = false
+    apiGetCourseCatalog()
+      .then(apiCourses => {
+        if (cancelled) return
+        const catalog = apiCourses.map(fromApiCourse)
+        setState(s => ({ ...s, courses: [...s.courses.filter(c => !c.remoteId), ...catalog] }))
+      })
+      .catch(() => { /* la página pública sigue funcionando, solo sin cursos */ })
+    return () => { cancelled = true }
   }, [user?.token])
 
   // ── Directory (profesores / estudiantes) ──

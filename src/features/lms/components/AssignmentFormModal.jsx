@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import FormField, { errorInputStyle } from '@/shared/components/FormField'
 import AssignedToField from './AssignedToField'
-import { Upload, FileText, X } from '@/shared/components/Icons'
+import { Upload, FileText, X, Eye } from '@/shared/components/Icons'
 import { MAX_GRADE, PASS_THRESHOLD } from '../context/LMSContext'
+import { toFileUrl } from '@/shared/lib/api'
 
 // Tareas viejas guardaron la fecha límite como solo-fecha ("2026-08-02"); el
 // input datetime-local necesita también la hora o se muestra vacío al editar.
@@ -26,6 +27,7 @@ export default function AssignmentFormModal({ assignment, topics = [], students 
     publishAt: assignment?.publishAt ?? '',
     fileName: assignment?.fileName ?? '',
     fileData: assignment?.fileData ?? '',
+    fileUrl: assignment?.fileUrl ?? '',
     fileSize: assignment?.fileSize ?? 0,
     assignedStudentIds: assignment?.assignedStudentIds ?? [],
   })
@@ -72,7 +74,13 @@ export default function AssignmentFormModal({ assignment, topics = [], students 
                 <FileText size={16} style={{ color: '#7c3aed' }} />
                 <span className="text-sm flex-1 truncate" style={{ color: 'var(--foreground)' }}>{form.fileName}</span>
                 <span className="text-xs shrink-0" style={{ color: 'var(--muted-foreground)' }}>{(form.fileSize / 1024).toFixed(0)} KB</span>
-                <button type="button" onClick={() => setForm(f => ({ ...f, fileName: '', fileData: '', fileSize: 0 }))}
+                {(form.fileData || form.fileUrl) && (
+                  <a href={form.fileData || toFileUrl(form.fileUrl)} target="_blank" rel="noreferrer"
+                    className="shrink-0 p-1 rounded" style={{ color: '#7c3aed' }} title="Ver archivo">
+                    <Eye size={14} />
+                  </a>
+                )}
+                <button type="button" onClick={() => setForm(f => ({ ...f, fileName: '', fileData: '', fileUrl: '', fileSize: 0 }))}
                   className="shrink-0 p-1 rounded" style={{ color: '#dc2626' }} title="Quitar archivo">
                   <X size={14} />
                 </button>
@@ -93,7 +101,7 @@ export default function AssignmentFormModal({ assignment, topics = [], students 
                   }
                   const reader = new FileReader()
                   reader.onload = () => {
-                    setForm(f => ({ ...f, fileName: file.name, fileData: reader.result, fileSize: file.size }))
+                    setForm(f => ({ ...f, fileName: file.name, fileData: reader.result, fileUrl: '', fileSize: file.size }))
                     setErrors(er => ({ ...er, file: null }))
                   }
                   reader.readAsDataURL(file)

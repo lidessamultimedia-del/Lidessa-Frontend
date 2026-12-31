@@ -2405,7 +2405,7 @@ export default function AdminDashboard({ theme, setTheme }) {
                       </div>
                       <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>{u.joined}</p>
                       <div className="flex items-center gap-2 w-fit">
-                        <Toggle checked={u.active} onChange={() => lms.toggleDirectoryUserActive(u.id)}
+                        <Toggle checked={u.active} onChange={() => lms.toggleDirectoryUserActive(u.id).catch(err => toast('error', 'No se pudo actualizar', err.message))}
                           label={u.active ? 'Desactivar' : 'Activar'} />
                         <span className="text-xs font-semibold" style={{ color: u.active ? '#16a34a' : 'var(--muted-foreground)' }}>
                           {u.active ? 'Activo' : 'Inactivo'}

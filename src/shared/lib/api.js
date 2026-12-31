@@ -82,6 +82,16 @@ export function apiGetUsers(token, role) {
   return request(`/api/auth/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { headers: authHeaders(token) })
 }
 
+// Solo admin. Activa/desactiva cualquier cuenta — una desactivada no puede
+// iniciar sesión.
+export function apiSetUserActive(userId, active, token) {
+  return request(`/api/auth/users/${userId}/active`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify({ active }),
+  })
+}
+
 // Cuentas vinculadas (ver 2.2): solo admin. Agrega un rol más a una cuenta
 // que ya existe (profesor/estudiante/cliente); devuelve la cuenta con su
 // lista de roles actualizada.

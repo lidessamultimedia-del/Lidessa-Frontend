@@ -161,9 +161,11 @@ function fromApiCourse(c) {
     color: c.color ?? '#005187',
     listed: c.listed,
     image: c.image ?? '',
-    duration: '',
-    modality: '',
-    certified: false,
+    duration: c.duration ?? '',
+    modality: c.modality ?? '',
+    certified: !!c.certified,
+    intro: c.intro ?? '',
+    objectives: c.objectives ?? [],
   }
 }
 
@@ -617,6 +619,11 @@ export function LMSProvider({ children }) {
       selfEnrollment: !!course.selfEnrollment,
       guestAccess: !!course.guestAccess,
       published: !!course.published,
+      duration: course.duration || null,
+      modality: course.modality || null,
+      certified: !!course.certified,
+      intro: course.intro || null,
+      objectives: course.objectives ?? [],
     }
   }
   // Un curso nuevo se crea en la API real si hay sesión conectada a la API
@@ -651,8 +658,7 @@ export function LMSProvider({ children }) {
         courses: s.courses.map(c => c.id === id ? {
           ...updated, studentIds: c.studentIds,
           visible: merged.visible, startDate: merged.startDate, endDate: merged.endDate,
-          duration: merged.duration, modality: merged.modality, certified: merged.certified,
-          intro: merged.intro, objectives: merged.objectives, completionTrackingEnabled: merged.completionTrackingEnabled,
+          completionTrackingEnabled: merged.completionTrackingEnabled,
         } : c),
       }))
       return

@@ -448,6 +448,11 @@ export function apiMarkPqrsfRead(id, token) {
   return request(`/api/pqrsf-tickets/${id}/read`, { method: 'PUT', headers: authHeaders(token) })
 }
 
+// Solo se puede borrar una PQRSF ya respondida.
+export function apiDeletePqrsf(id, token) {
+  return request(`/api/pqrsf-tickets/${id}`, { method: 'DELETE', headers: authHeaders(token) })
+}
+
 // ── Servicios (/servicios) ──
 // Lectura pública: solo los activos. El admin usa apiGetAllServices para ver
 // también los inactivos.

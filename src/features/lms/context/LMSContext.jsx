@@ -10,7 +10,7 @@ import {
   apiGetQuizzes, apiCreateQuiz, apiUpdateQuiz, apiDeleteQuiz,
   apiGetAssignments, apiCreateAssignment, apiUpdateAssignment, apiDeleteAssignment,
   apiGetSubmissions, apiAllowSubmissionRetry,
-  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact, apiSetUserActive,
+  apiUploadAttachment, apiGetCourseProgress, apiGetUsers, apiGetAdminContact, apiSetUserActive, apiDeleteUser,
   apiSendMessage, apiGetThread, apiMarkThreadRead, apiGetStaffConversations, apiGetStudentConversations,
   apiGetCertifications, apiMarkCertification, apiUnmarkCertification,
   apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
@@ -515,7 +515,10 @@ export function LMSProvider({ children }) {
     const updated = await apiSetUserActive(Number(id), !current.active, user.token)
     setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, active: updated.active } : u) }))
   }
-  function deleteDirectoryUser(id) {
+  // Antes solo quitaba a la persona de la vista local — nunca se borraba de
+  // verdad, seguía pudiendo iniciar sesión igual.
+  async function deleteDirectoryUser(id) {
+    await apiDeleteUser(Number(id), user.token)
     setState(s => ({
       ...s,
       directory: s.directory.filter(u => u.id !== id),

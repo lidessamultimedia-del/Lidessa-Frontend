@@ -82,6 +82,12 @@ export function apiGetUsers(token, role) {
   return request(`/api/auth/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { headers: authHeaders(token) })
 }
 
+// Solo admin. Elimina cualquier cuenta (profesor/estudiante/cliente) — el
+// backend decide si bloquea, anonimiza o borra de verdad según su historial.
+export function apiDeleteUser(userId, token) {
+  return request(`/api/auth/users/${userId}`, { method: 'DELETE', headers: authHeaders(token) })
+}
+
 // Solo admin. Activa/desactiva cualquier cuenta — una desactivada no puede
 // iniciar sesión.
 export function apiSetUserActive(userId, active, token) {

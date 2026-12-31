@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
-  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiRefresh, apiLogout, apiInviteAccount,
+  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiDeleteUser, apiRefresh, apiLogout, apiInviteAccount,
   apiActivateAccount, apiForgotPassword, apiResetPassword, apiGetUsers, apiAddRole,
 } from '@/shared/lib/api'
 
@@ -247,11 +247,12 @@ export function AuthProvider({ children }) {
     if (user?.id === id) setSession(s => ({ ...s, user: { ...s.user, role } }))
   }
 
-  // Solo quita la cuenta de la vista local — sin endpoint de borrado real,
-  // la persona puede seguir entrando.
-  function deleteUser(id) {
+  // Antes solo quitaba la cuenta de la vista local — nunca se borraba de
+  // verdad, la persona podía seguir entrando igual.
+  async function deleteUser(id) {
+    const result = await apiDeleteUser(Number(id), user.token)
     setKnownAccounts(prev => prev.filter(u => u.id !== id))
-    if (user?.id === id) logout()
+    return result
   }
 
   // name/email/phone se guardan de verdad en la cuenta (PUT /api/auth/me) —

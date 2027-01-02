@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { parseDate } from '@/shared/lib/dates'
 import { useLMS, MAX_GRADE, PASS_THRESHOLD } from '../context/LMSContext'
 import { GradeSubmissionForm, ReviewQuizAttemptForm } from './GradingForms'
 import Avatar from '@/shared/components/Avatar'
@@ -8,7 +9,7 @@ import Pagination, { paginate } from '@/shared/components/Pagination'
 
 function formatDate(iso) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+  return parseDate(iso).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 // Cola de tareas/exámenes pendientes de calificar, acotada a UN curso — a
@@ -18,6 +19,14 @@ function formatDate(iso) {
 export default function CourseGradingQueue({ courseId }) {
   const lms = useLMS()
   const { toast } = useToast()
+  async function handleAllowRetry(kind, record, item) {
+    try {
+      await lms.allowRetry(kind, record.id)
+      toast('success', 'Reintento permitido', `${lms.studentName(record.studentId)} — ${item?.title}`)
+    } catch (err) {
+      toast('error', 'No se pudo permitir el reintento', err.message)
+    }
+  }
   const course = lms.courses.find(c => c.id === courseId)
 
   const [gradingFilter, setGradingFilter] = useState('pending')
@@ -147,7 +156,7 @@ export default function CourseGradingQueue({ courseId }) {
                 {sub.status === 'graded' ? `Calificada · ${sub.grade}/${assignment?.maxScore}` : 'Pendiente'}
               </span>
               {failed && !sub.retryAllowed && (
-                <button onClick={() => { lms.allowRetry('assignment', sub.id); toast('success', 'Reintento permitido', `${lms.studentName(sub.studentId)} — ${assignment?.title}`) }}
+                <button onClick={() => handleAllowRetry('assignment', sub, assignment)}
                   className="text-xs px-3 py-1.5 rounded-lg font-bold shrink-0" style={{ border: '1px solid rgba(0,81,135,0.3)', color: 'var(--accent)' }}>
                   Permitir reintento
                 </button>
@@ -204,7 +213,7 @@ export default function CourseGradingQueue({ courseId }) {
                 {a.reviewed ? `Calificado · ${a.score}/${MAX_GRADE}` : 'Pendiente de revisión'}
               </span>
               {failed && !a.retryAllowed && (
-                <button onClick={() => { lms.allowRetry('quiz', a.id); toast('success', 'Reintento permitido', `${lms.studentName(a.studentId)} — ${quiz?.title}`) }}
+                <button onClick={() => handleAllowRetry('quiz', a, quiz)}
                   className="text-xs px-3 py-1.5 rounded-lg font-bold shrink-0" style={{ border: '1px solid rgba(0,81,135,0.3)', color: 'var(--accent)' }}>
                   Permitir reintento
                 </button>

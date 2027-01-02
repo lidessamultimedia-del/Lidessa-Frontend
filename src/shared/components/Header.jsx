@@ -119,7 +119,7 @@ export default function Header({ theme, setTheme }) {
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <img
-              src="/assets/logolidessa.png"
+              src="/assets/logolidessa.webp"
               alt="Lidessa"
               style={{
                 width: scrolled ? '34px' : '40px',

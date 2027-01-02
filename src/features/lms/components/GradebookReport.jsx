@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useToast } from '@/shared/context/ToastContext'
 import { useLMS, PASS_THRESHOLD } from '../context/LMSContext'
 import { downloadCsv } from '../utils/csv'
 import { Search, Download, FileText, HelpCircle } from '@/shared/components/Icons'
@@ -10,6 +11,7 @@ const KIND_COLOR = { assignment: '#7c3aed', quiz: '#d97706' }
 
 export default function GradebookReport({ courseId }) {
   const lms = useLMS()
+  const { toast } = useToast()
   const [query, setQuery] = useState('')
   const [letter, setLetter] = useState(null)
   const [pageSize, setPageSize] = useState(10)
@@ -36,8 +38,13 @@ export default function GradebookReport({ courseId }) {
   function retryRecordFor(studentId, kind, itemId) {
     return kind === 'assignment' ? lms.submissionFor(itemId, studentId) : lms.attemptFor(itemId, studentId)
   }
-  function handleAllowRetry(kind, record) {
-    lms.allowRetry(kind, record.id)
+  async function handleAllowRetry(kind, record) {
+    try {
+      await lms.allowRetry(kind, record.id)
+      toast('success', 'Reintento permitido', lms.studentName(record.studentId))
+    } catch (err) {
+      toast('error', 'No se pudo permitir el reintento', err.message)
+    }
   }
 
   const filtered = students

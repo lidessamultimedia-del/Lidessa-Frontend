@@ -180,7 +180,7 @@ export default function About() {
       <section
         className="py-20 relative"
         style={{
-          backgroundImage: 'url("/assets/nosotros.jpg")',
+          backgroundImage: 'url("/assets/nosotros.webp")',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
         }}

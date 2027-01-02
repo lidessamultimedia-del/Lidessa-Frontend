@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import {
   API_URL, toFileUrl,
@@ -6,6 +6,8 @@ import {
   apiGetServiceCategories, apiCreateServiceCategory, apiUpdateServiceCategory, apiDeleteServiceCategory,
 } from '@/shared/lib/api'
 import { BACKEND_LIVE } from '@/shared/lib/features'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
+import { readPublicCache, writePublicCache } from '@/shared/lib/publicCache'
 import { servicesData as seedServices } from '../data/servicesData'
 
 const ServicesDataContext = createContext(null)
@@ -92,13 +94,31 @@ export function buildInfoTab(description, extraSections = []) {
 
 export function ServicesDataProvider({ children }) {
   const { user } = useAuth()
-  const [services, setServices] = useState(seedServiceList)
-  const [categories, setCategories] = useState(seedCategoryList)
+  const [services, setServices] = useState(() => readPublicCache('services')?.services.map(fromApiService) ?? seedServiceList())
+  const [categories, setCategories] = useState(() => {
+    const cached = readPublicCache('services')?.categories
+    return cached ? sortCategories(cached.map(fromApiCategory)) : seedCategoryList()
+  })
   const [error, setError] = useState('')
 
   // El admin trae también los servicios inactivos; el público, solo los
   // activos y únicamente cuando el backend ya está publicado.
   const adminToken = user?.role === 'admin' ? user.token : null
+  const sessionRef = useRef(0)
+
+  async function refresh() {
+    if (!adminToken && !BACKEND_LIVE) return
+    const session = sessionRef.current
+    const [serviceData, categoryData] = await fetchFresh(() => Promise.all([
+      adminToken ? apiGetAllServices(adminToken) : apiGetServices(), apiGetServiceCategories(),
+    ]))
+    if (session !== sessionRef.current) return
+    setServices(serviceData.map(fromApiService))
+    setCategories(sortCategories(categoryData.map(fromApiCategory)))
+    setError('')
+    if (!adminToken) writePublicCache('services', { services: serviceData, categories: categoryData })
+  }
+  useLiveUpdates(['services'], refresh)
 
   useEffect(() => {
     if (!adminToken && !BACKEND_LIVE) {
@@ -106,16 +126,9 @@ export function ServicesDataProvider({ children }) {
       setCategories(seedCategoryList())
       return
     }
-    let cancelled = false
-    Promise.all([adminToken ? apiGetAllServices(adminToken) : apiGetServices(), apiGetServiceCategories()])
-      .then(([serviceData, categoryData]) => {
-        if (cancelled) return
-        setServices(serviceData.map(fromApiService))
-        setCategories(sortCategories(categoryData.map(fromApiCategory)))
-        setError('')
-      })
-      .catch(err => { if (!cancelled) setError(err.message) }) // Se queda la lista que había (semilla).
-    return () => { cancelled = true }
+    const session = ++sessionRef.current
+    refresh().catch(err => { if (session === sessionRef.current) setError(err.message) }) // Se queda la lista que había.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adminToken])
 
   function findCategory(name) {

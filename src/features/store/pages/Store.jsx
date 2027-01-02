@@ -6,6 +6,7 @@ import { useSupplies } from '@/features/supplies/context/SuppliesContext'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { useScrollReveal } from '@/shared/hooks/useScrollReveal'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/money'
+import { toThumbUrl } from '@/shared/lib/api'
 import ComingSoon from '@/shared/components/ComingSoon'
 import { CATALOG_ENABLED } from '@/shared/lib/features'
 import { ShoppingCart, Plus, Minus, Trash, Check, ImageIcon, Package, ShieldCheck, MessageCircle } from '@/shared/components/Icons'
@@ -212,9 +213,15 @@ export default function Store() {
           </p>
         </div>
 
-        {supplies.activeProducts.length === 0 ? (
+        {supplies.activeProducts.length === 0 && supplies.loading ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6" role="status" aria-label="Cargando productos">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="rounded-xl animate-pulse" style={{ height: 300, backgroundColor: 'var(--muted)' }} />
+            ))}
+          </div>
+        ) : supplies.activeProducts.length === 0 ? (
           <p className="text-sm text-center py-16" style={{ color: 'var(--muted-foreground)' }}>
-            No hay productos disponibles por el momento.
+            {supplies.error ? 'No pudimos cargar los productos. Lo intentaremos de nuevo en unos segundos.' : 'No hay productos disponibles por el momento.'}
           </p>
         ) : (
           <>
@@ -273,7 +280,7 @@ export default function Store() {
               <div key={p.id} className={`rounded-xl overflow-hidden reveal-scale stagger-${(i % 3) + 1}`} style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
                 <div style={{ height: 180, backgroundColor: 'var(--muted)' }}>
                   {p.image ? (
-                    <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                    <img src={toThumbUrl(p.image)} alt={p.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--muted-foreground)' }}><ImageIcon size={32} /></div>
                   )}

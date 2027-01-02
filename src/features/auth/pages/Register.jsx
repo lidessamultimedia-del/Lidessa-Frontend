@@ -30,7 +30,9 @@ function RegisterForm() {
   const [searchParams] = useSearchParams()
   const lms = useLMS()
   const courses = lms.publicCourses
-  const preselected = courses.find(c => c.name === searchParams.get('curso'))?.name ?? ''
+  // Del enlace "Crear cuenta e inscribirme". Se guarda aunque los cursos
+  // todavía estén cargando; si no existe, queda en "No sé aún".
+  const preselected = searchParams.get('curso') ?? ''
 
   const [accountType, setAccountType] = useState(searchParams.get('tipo') === 'cliente' ? 'cliente' : 'estudiante')
   const isClientSignup = accountType === 'cliente'
@@ -57,9 +59,7 @@ function RegisterForm() {
     if (!form.password) errors.password = 'La contraseña es obligatoria.'
     else if (form.password.length < 6) errors.password = 'Debe tener al menos 6 caracteres.'
     if (form.confirmPassword !== form.password) errors.confirmPassword = 'Las contraseñas no coinciden.'
-    if (needsCoursePassword && form.enrollPassword !== selectedCourse.password) {
-      errors.enrollPassword = 'La contraseña del curso es incorrecta.'
-    }
+    if (needsCoursePassword && !form.enrollPassword) errors.enrollPassword = 'Escriba la contraseña del curso.'
     return errors
   }
 
@@ -76,32 +76,25 @@ function RegisterForm() {
           name: form.name.trim(), email: form.email, password: form.password, phone: form.phone,
           documentNumber: form.documentNumber, address: form.address,
         })
-        toast('success', `¡Bienvenido, ${newUser.name.split(' ')[0]}!`, 'Tu cuenta de cliente fue creada. Ya puedes comprar en el catálogo.')
+        toast('success', `¡Bienvenido, ${newUser.name.split(' ')[0]}!`, 'Su cuenta de cliente fue creada. Ya puede comprar en el catálogo.')
         navigate(ROLE_HOME[newUser.role] ?? '/')
         return
       }
 
-      const newUser = await register({ name: form.name.trim(), email: form.email, password: form.password, phone: form.phone })
-      lms.addDirectoryUser({
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        phone: form.phone || undefined,
-        role: 'estudiante',
-        courseInterest: form.courseInterest || undefined,
+      const selfEnroll = !!selectedCourse?.selfEnrollment
+      const newUser = await register({
+        name: form.name.trim(), email: form.email, password: form.password, phone: form.phone,
+        courseInterest: selectedCourse?.name,
+        courseId: selfEnroll ? selectedCourse.remoteId : undefined,
+        coursePassword: needsCoursePassword ? form.enrollPassword : undefined,
       })
       const greeting = `¡Bienvenido, ${newUser.name.split(' ')[0]}!`
-      if (selectedCourse?.selfEnrollment) {
-        const result = await lms.enrollStudent(selectedCourse.id, newUser.id)
-        if (result === 'ok') {
-          toast('success', greeting, `Tu cuenta fue creada y quedaste inscrito en "${selectedCourse.name}".`)
-        } else if (result === 'full') {
-          toast('success', greeting, `Tu cuenta fue creada. "${selectedCourse.name}" ya no tiene cupo disponible — un asesor te contactará con otras opciones.`)
-        } else {
-          toast('success', greeting, 'Tu cuenta fue creada. Pronto un asesor te matriculará en el curso.')
-        }
+      if (newUser.enrolledCourseId) {
+        toast('success', greeting, `Su cuenta fue creada y quedó inscrito en "${selectedCourse.name}".`)
+      } else if (selfEnroll) {
+        toast('success', greeting, `Su cuenta fue creada, pero no quedó inscrito en "${selectedCourse.name}". Un asesor lo contactará.`)
       } else {
-        toast('success', greeting, 'Tu cuenta fue creada. Pronto un asesor te matriculará en el curso.')
+        toast('success', greeting, 'Su cuenta fue creada. Pronto un asesor lo matriculará en el curso.')
       }
       navigate(ROLE_HOME[newUser.role] ?? '/')
     } catch (err) {
@@ -124,7 +117,7 @@ function RegisterForm() {
         }}
       >
         <Link to="/" className="relative flex items-center gap-2.5">
-          <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 34, height: 34, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 34, height: 34, objectFit: 'contain' }} />
           <span className="text-xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'white' }}>
             Lide<span style={{ color: '#84b6f4' }}>ssa</span>
           </span>
@@ -153,7 +146,7 @@ function RegisterForm() {
       <div className="flex items-center justify-center px-6 py-4 overflow-y-auto">
         <div className="w-full max-w-sm">
           <Link to="/" className="lg:hidden flex items-center gap-2 mb-4">
-            <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+            <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 30, height: 30, objectFit: 'contain' }} />
             <span className="text-lg font-black" style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)' }}>
               Lide<span style={{ color: '#4d82bc' }}>ssa</span>
             </span>

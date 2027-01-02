@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { useToast } from '@/shared/context/ToastContext'
 import { useBlog } from '@/features/blog/context/BlogContext'
+import { parseDate, todayISO } from '@/shared/lib/dates'
 import { usePQRSF, isIdentified } from '@/features/pqrsf/context/PQRSFContext'
 import { useLMS, MAX_GRADE } from '@/features/lms/context/LMSContext'
-import { toFileUrl, toDisplayUrl } from '@/shared/lib/api'
+import { toFileUrl, toThumbUrl } from '@/shared/lib/api'
 import { BACKEND_LIVE } from '@/shared/lib/features'
 import { downloadCsv } from '@/features/lms/utils/csv'
 import { useServicesData } from '@/features/services/context/ServicesDataContext'
@@ -109,12 +110,12 @@ function parseSpanishDate(str) {
 // para las notificaciones reales del admin (antes eran texto fijo inventado).
 function relativeTime(dateStr) {
   if (!dateStr) return ''
-  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000)
+  const days = Math.floor((Date.now() - parseDate(dateStr).getTime()) / 86400000)
   if (days <= 0) return 'Hoy'
   if (days === 1) return 'Ayer'
   if (days < 7) return `Hace ${days} días`
   if (days < 30) return `Hace ${Math.floor(days / 7)} semana(s)`
-  return new Date(dateStr).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
+  return parseDate(dateStr).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
 }
 
 export default function AdminDashboard({ theme, setTheme }) {
@@ -131,7 +132,7 @@ export default function AdminDashboard({ theme, setTheme }) {
   // agregado (p. ej. un estudiante que también compra), no solo a quien se
   // registró como cliente — si no, no aparece en Clientes ni en el selector
   // "Cliente registrado" de OrderFormModal.
-  const clientUsers = allUsers.filter(u => u.role === 'cliente' || u.roles?.includes('cliente'))
+  const clientUsers = allUsers.filter(u => u.role === 'cliente' || u.roles?.includes('cliente')).map(accountWithDirectory)
   const [productModal, setProductModal] = useState(null) // null | 'new' | product
   const [clientModal, setClientModal] = useState(null) // null | 'new' | cliente a editar
   const [clientDetailModal, setClientDetailModal] = useState(null) // cliente a ver en detalle
@@ -405,9 +406,21 @@ export default function AdminDashboard({ theme, setTheme }) {
     setDeleteConfirm({ type: 'category', id: name, label: name })
   }
 
-  function handleAddDocumentType(name) {
-    lms.addDocumentType(name)
-    toast('success', 'Tipo de documento creado', name)
+  async function handleAddDocumentType(name) {
+    try {
+      await lms.addDocumentType(name)
+      toast('success', 'Tipo de documento creado', name)
+    } catch (err) {
+      toast('error', 'No se pudo crear el tipo de documento', err.message)
+    }
+  }
+
+  async function handleUpdateDocumentType(oldName, newName) {
+    try {
+      await lms.updateDocumentType(oldName, newName)
+    } catch (err) {
+      toast('error', 'No se pudo renombrar el tipo de documento', err.message)
+    }
   }
 
   function handleRequestDeleteDocumentType(name, inUse) {
@@ -431,16 +444,12 @@ export default function AdminDashboard({ theme, setTheme }) {
           capacity: 100, color: '#005187', startDate: '', endDate: '',
           ...form,
         })
-        toast('success', 'Curso creado', 'Ya aparece en la página pública de CEET y en Cursos (LMS) para que un profesor lo complete.')
+        toast('success', 'Curso creado', 'Ya está en el catálogo y en Cursos (LMS). Saldrá en la página pública cuando lo publique.')
       }
       setCatalogModal(null)
     } catch (err) {
       toast('error', 'No se pudo guardar el curso', err.message)
     }
-  }
-
-  function todayISO() {
-    return new Date().toISOString().slice(0, 10)
   }
 
   function lmsCourseAvgCompletion(courseId) {
@@ -596,8 +605,12 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo eliminar', err.message)
       }
     } else if (deleteConfirm.type === 'documentType') {
-      lms.deleteDocumentType(deleteConfirm.id)
-      toast('success', 'Tipo de documento eliminado', deleteConfirm.label)
+      try {
+        await lms.deleteDocumentType(deleteConfirm.id)
+        toast('success', 'Tipo de documento eliminado', deleteConfirm.label)
+      } catch (err) {
+        toast('error', 'No se pudo eliminar', err.message)
+      }
     } else if (deleteConfirm.type === 'supplyProduct') {
       try {
         await supplies.deleteProduct(deleteConfirm.id)
@@ -650,6 +663,16 @@ export default function AdminDashboard({ theme, setTheme }) {
     }
   }
 
+  // La cuenta y su ficha (documento, nombres) se guardan en dos pasos: si solo
+  // falla el segundo, se avisa en vez de dar todo por guardado.
+  async function saveFicha(save) {
+    try {
+      await save()
+    } catch (err) {
+      toast('error', 'La cuenta se guardó, pero sus datos de documento no', err.message)
+    }
+  }
+
   // Profesores/estudiantes nuevos se crean por invitación en la API: la
   // contraseña del formulario no se usa, la persona elige la suya al activar.
   async function handleSaveDirectoryUser(form) {
@@ -673,9 +696,9 @@ export default function AdminDashboard({ theme, setTheme }) {
       if (invited && invited.id !== userId) {
         // La ficha pasa a usar el id real de la cuenta en el backend.
         lms.deleteDirectoryUser(userId)
-        lms.addDirectoryUser({ ...directoryModal.user, ...directoryData, id: invited.id })
+        await saveFicha(() => lms.addDirectoryUser({ ...directoryModal.user, ...directoryData, id: invited.id }))
       } else {
-        lms.updateDirectoryUser(userId, directoryData)
+        await saveFicha(() => lms.updateDirectoryUser(userId, directoryData))
       }
       toast('success', 'Usuario actualizado', invited ? `Se envió a ${invited.email} el enlace para activar su cuenta.` : form.name)
     } else {
@@ -686,7 +709,7 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo crear el usuario', err.message)
         return
       }
-      lms.addDirectoryUser({ ...directoryData, id: account.id })
+      await saveFicha(() => lms.addDirectoryUser({ ...directoryData, id: account.id }))
       toast('success', `${form.role === 'profesor' ? 'Profesor' : 'Estudiante'} invitado`, `Se envió a ${account.email} el enlace para activar su cuenta.`)
     }
     setDirectoryModal(null)
@@ -713,7 +736,11 @@ export default function AdminDashboard({ theme, setTheme }) {
   // Une la cuenta de acceso con su ficha del directorio del LMS (si tiene),
   // para mostrar documento/teléfono aunque se hayan cargado desde ahí.
   function accountWithDirectory(account) {
-    const dir = lms.directory.find(d => d.id === account.id)
+    const profile = lms.profileOf(account.id)
+    const dir = lms.directory.find(d => d.id === account.id) ?? (profile && {
+      firstName: profile.firstName, lastName: profile.lastName,
+      documentType: profile.documentTypeName, documentNumber: profile.documentNumber,
+    })
     if (!dir) return account
     const merged = { ...dir, ...account }
     for (const k of ['documentType', 'documentNumber', 'phone', 'firstName', 'lastName']) {
@@ -735,7 +762,7 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo crear el usuario', err.message)
         return
       }
-      if (isLmsRole) lms.addDirectoryUser({ ...fields, role, id: account.id })
+      await saveFicha(() => (isLmsRole ? lms.addDirectoryUser({ ...fields, role, id: account.id }) : lms.saveProfile(account.id, fields)))
       toast('success', account.pendingActivation ? 'Usuario invitado' : 'Usuario creado',
         account.pendingActivation ? `Se envió a ${account.email} el enlace para activar su cuenta.` : `${fields.name} · ${ROLE_LABELS[role]}`)
     } else {
@@ -746,10 +773,13 @@ export default function AdminDashboard({ theme, setTheme }) {
         toast('error', 'No se pudo actualizar el acceso', err.message)
         return
       }
-      if (role !== target.role) handleRoleChange(target, role)
+      if (role !== target.role) await handleRoleChange(target, role)
       const dirEntry = lms.directory.find(d => d.id === target.id)
-      if (dirEntry) lms.updateDirectoryUser(target.id, isLmsRole ? { ...fields, role } : fields)
-      else if (isLmsRole) lms.addDirectoryUser({ ...fields, role, id: target.id })
+      await saveFicha(() => {
+        if (dirEntry) return lms.updateDirectoryUser(target.id, isLmsRole ? { ...fields, role } : fields)
+        if (isLmsRole) return lms.addDirectoryUser({ ...fields, role, id: target.id })
+        return lms.saveProfile(target.id, fields)
+      })
       toast('success', 'Usuario actualizado', fields.name)
     }
     setAccountModal(null)
@@ -910,7 +940,7 @@ export default function AdminDashboard({ theme, setTheme }) {
       }}>
         <div style={{ padding: '22px 16px', borderBottom: `1px solid ${SIDEBAR.divider}` }}>
           <div className="flex items-center gap-2.5">
-            <img src="/assets/logolidessa.png" alt="Lidessa" className="shrink-0"
+            <img src="/assets/logolidessa.webp" alt="Lidessa" className="shrink-0"
               style={{ width: 34, height: 34, objectFit: 'contain', filter: 'drop-shadow(0 0 6px rgba(255,255,255,0.18))' }} />
             {sidebarOpen && (
               <div className="min-w-0">
@@ -2689,7 +2719,7 @@ export default function AdminDashboard({ theme, setTheme }) {
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="rounded-lg overflow-hidden shrink-0" style={{ width: 48, height: 48, backgroundColor: 'var(--muted)', border: '1px solid var(--border)', opacity: p.active ? 1 : 0.5 }}>
                           {p.image ? (
-                            <img src={toDisplayUrl(p.image)} alt="" className="w-full h-full object-cover" />
+                            <img loading="lazy" src={toThumbUrl(p.image)} alt="" className="w-full h-full object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--muted-foreground)' }}><ImageIcon size={18} /></div>
                           )}
@@ -3106,7 +3136,7 @@ export default function AdminDashboard({ theme, setTheme }) {
                     onUpdate={(oldName, newName) => {
                       const clean = newName.trim()
                       if (!clean || lms.documentTypes.some(d => d.name.toLowerCase() === clean.toLowerCase() && d.name !== oldName)) return
-                      lms.updateDocumentType(oldName, newName)
+                      handleUpdateDocumentType(oldName, newName)
                       // Los clientes viven en las cuentas (AuthContext), no en el
                       // directorio del LMS: se renombra ahí también.
                       clientUsers.filter(c => c.documentType === oldName)
@@ -3233,10 +3263,12 @@ export default function AdminDashboard({ theme, setTheme }) {
           onSave={async data => {
             try {
               if (clientModal === 'new') {
-                await createUser({ ...data, role: 'cliente' })
+                const created = await createUser({ ...data, role: 'cliente' })
+                await saveFicha(() => lms.saveProfile(created.id, data))
                 toast('success', 'Cliente creado', data.name)
               } else {
                 await updateUserCredentials(clientModal.id, data)
+                await saveFicha(() => lms.saveProfile(clientModal.id, data))
                 toast('success', 'Cliente actualizado', data.name)
               }
               setClientModal(null)
@@ -3366,6 +3398,7 @@ export default function AdminDashboard({ theme, setTheme }) {
         <CourseFormModal
           course={lmsCourseModal.mode === 'edit' ? lmsCourseModal.course : null}
           teachers={lms.assignablePeople('profesor', lmsCourseModal.mode === 'edit' ? lmsCourseModal.course : null)}
+          categories={serviceCategories.filter(c => c.active !== false).map(c => c.name)}
           showTeacherSelect
           onSave={handleSaveLmsCourse}
           onClose={() => setLmsCourseModal(null)}

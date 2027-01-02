@@ -10,7 +10,7 @@ import RoleSwitcher from '@/shared/components/RoleSwitcher'
 import ImageLightbox from '@/shared/components/ImageLightbox'
 import Avatar from '@/shared/components/Avatar'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/money'
-import { toDisplayUrl, toFileUrl } from '@/shared/lib/api'
+import { toDisplayUrl, toFileUrl, toThumbUrl } from '@/shared/lib/api'
 import { useFileUpload } from '@/shared/lib/useFileUpload'
 import { useToast } from '@/shared/context/ToastContext'
 import { useStudentAlerts } from '@/features/lms/hooks/useStudentAlerts'
@@ -200,7 +200,7 @@ export default function ClientStore({ theme, setTheme }) {
       }
       if (byStatus[o.status]) items.push({ id: `${o.id}_${o.status}`, orderId: o.id, date, ...byStatus[o.status] })
     })
-    myOrders.filter(o => o.paymentNote).forEach(o => {
+    myOrders.filter(o => o.paymentNote && o.status === 'pending').forEach(o => {
       const firstItem = o.items[0]?.name ?? 'tu pedido'
       items.push({
         id: `${o.id}_paymentNote_${o.paymentNote.date}`, orderId: o.id, icon: AlertTriangle, color: '#d97706', date: o.paymentNote.date,
@@ -251,6 +251,7 @@ export default function ClientStore({ theme, setTheme }) {
   async function handleCompleteOrder(id) {
     try {
       await supplies.completeOrder(id)
+      toast('success', 'Entrega confirmada', 'Gracias por avisarnos que recibió su pedido.')
     } catch (err) {
       toast('error', 'No se pudo confirmar la entrega', err.message)
     }
@@ -281,7 +282,7 @@ export default function ClientStore({ theme, setTheme }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
           <Link to="/tienda/cliente" onClick={() => setTab('catalogo')} className="flex items-center gap-2.5 shrink-0">
             <img src="/assets/v2.png" alt="V2 Suministros" style={{ height: 34, width: 'auto', objectFit: 'contain' }}
-              onError={e => { e.currentTarget.src = '/assets/logolidessa.png' }} />
+              onError={e => { e.currentTarget.src = '/assets/logolidessa.webp' }} />
             <span className="hidden md:block leading-tight">
               <span className="block font-black text-sm" style={{ fontFamily: 'var(--font-display)', color: 'var(--foreground)' }}>V2 Suministros</span>
               <span className="block text-[10px] uppercase tracking-widest" style={{ color: 'var(--muted-foreground)' }}>by Lidessa</span>
@@ -444,7 +445,7 @@ export default function ClientStore({ theme, setTheme }) {
           <>
             {/* Bienvenida */}
             <section className="relative overflow-hidden" style={{ background: 'linear-gradient(120deg, #10294d 0%, #071426 60%, #0b1d36 100%)' }}>
-              <img src="/assets/suministros.jpg" alt="" aria-hidden="true"
+              <img src="/assets/suministros.webp" alt="" aria-hidden="true"
                 className="absolute right-0 top-0 h-full w-1/2 object-cover hidden md:block"
                 style={{ opacity: 0.35, maskImage: 'linear-gradient(90deg, transparent, black 45%)', WebkitMaskImage: 'linear-gradient(90deg, transparent, black 45%)' }} />
               <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
@@ -557,7 +558,7 @@ export default function ClientStore({ theme, setTheme }) {
                             aria-label={`Ver detalle de ${p.name}`}
                           >
                             {p.image ? (
-                              <img src={toDisplayUrl(p.image)} alt={p.name} className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                              <img loading="lazy" src={toThumbUrl(p.image)} alt={p.name} className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--muted-foreground)' }}><ImageIcon size={32} /></div>
                             )}
@@ -683,7 +684,7 @@ export default function ClientStore({ theme, setTheme }) {
                               return (
                                 <div key={it.productId} className="flex items-center gap-3 px-4 py-3" style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
                                   <div className="rounded-lg overflow-hidden shrink-0" style={{ width: 40, height: 40, backgroundColor: 'var(--muted)' }}>
-                                    {product?.image && <img src={toDisplayUrl(product.image)} alt="" className="w-full h-full object-cover" />}
+                                    {product?.image && <img loading="lazy" src={toThumbUrl(product.image)} alt="" className="w-full h-full object-cover" />}
                                   </div>
                                   <span className="flex-1 min-w-0 text-sm truncate" style={{ color: 'var(--foreground)' }}><strong>{it.qty}</strong> × {it.name}</span>
                                   <span className="text-sm font-semibold shrink-0" style={{ color: 'var(--foreground)' }}>{formatCOP(it.price * it.qty)}</span>
@@ -696,7 +697,7 @@ export default function ClientStore({ theme, setTheme }) {
                             </div>
                           </div>
 
-                          {o.paymentNote && (
+                          {o.paymentNote && o.status === 'pending' && (
                             <div className="rounded-lg px-3 py-2.5 mb-3 text-xs leading-relaxed" style={{ backgroundColor: 'rgba(184,134,11,0.12)', border: '1px solid rgba(184,134,11,0.3)', color: '#b8860b' }}>
                               <p>
                                 <strong>Falta completar el pago:</strong> {o.paymentNote.message} Te faltan <strong>{formatCOP(o.paymentNote.amount)}</strong> — transfiere el restante a la misma cuenta Bre-B (Bancolombia, llave 0092362854, Lidessa SAS) y sube aquí el nuevo comprobante.
@@ -820,7 +821,7 @@ export default function ClientStore({ theme, setTheme }) {
                       <div key={it.productId} className="flex gap-3">
                         <div className="rounded-xl overflow-hidden shrink-0" style={{ width: 64, height: 64, backgroundColor: 'var(--muted)' }}>
                           {product?.image ? (
-                            <img src={toDisplayUrl(product.image)} alt={it.name} className="w-full h-full object-cover" />
+                            <img loading="lazy" src={toThumbUrl(product.image)} alt={it.name} className="w-full h-full object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--muted-foreground)' }}><ImageIcon size={18} /></div>
                           )}
@@ -884,7 +885,7 @@ export default function ClientStore({ theme, setTheme }) {
             </button>
             <div className="relative aspect-4/3 md:aspect-auto max-h-[46vh] md:max-h-none md:h-full" style={{ backgroundColor: 'var(--muted)' }}>
               {detailProduct.image ? (
-                <img src={toDisplayUrl(detailProduct.image)} alt={detailProduct.name} className="w-full h-full object-cover" />
+                <img loading="lazy" src={toThumbUrl(detailProduct.image)} alt={detailProduct.name} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--muted-foreground)' }}><ImageIcon size={40} /></div>
               )}

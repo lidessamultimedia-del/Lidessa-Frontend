@@ -67,7 +67,7 @@ export default function Blog() {
           <div
             className="lg:col-span-2 rounded-3xl overflow-hidden min-h-65 reveal-scale relative flex items-center justify-center"
             style={{
-              backgroundImage: 'url("/assets/grabacion.png")',
+              backgroundImage: 'url("/assets/grabacion.webp")',
               backgroundSize: 'cover',
               backgroundPosition: 'center',
             }}
@@ -88,7 +88,7 @@ export default function Blog() {
               }}
             />
             <img
-              src="/assets/logo_converge.png"
+              src="/assets/logo_converge.webp"
               alt="Converge"
               className="relative"
               style={{ width: '96%', height: '96%', objectFit: 'contain', display: 'block', zIndex: 2 }}

@@ -71,7 +71,7 @@ function LoginForm() {
       >
 
         <Link to="/" className="relative flex items-center gap-2.5">
-          <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 40, height: 40, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 40, height: 40, objectFit: 'contain' }} />
           <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'white' }}>
             Lide<span style={{ color: '#84b6f4' }}>ssa</span>
           </span>
@@ -79,7 +79,7 @@ function LoginForm() {
 
         <div className="relative">
           <p className="text-xs font-bold uppercase tracking-widest mb-4" style={{ color: '#84b6f4' }}>
-            Panel de administración
+            Portal Lidessa
           </p>
           <h1 className="text-4xl font-black text-white mb-4 leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
             Su aliado en excelencia organizacional
@@ -98,7 +98,7 @@ function LoginForm() {
       <div className="flex items-center justify-center px-6 py-16">
         <div className="w-full max-w-sm">
           <Link to="/" className="lg:hidden flex items-center gap-2.5 mb-10">
-            <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
+            <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
             <span className="text-xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)' }}>
               Lide<span style={{ color: '#4d82bc' }}>ssa</span>
             </span>

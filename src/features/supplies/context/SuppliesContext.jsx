@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import {
   apiGetSupplyProducts, apiGetAllSupplyProducts, apiCreateSupplyProduct, apiUpdateSupplyProduct,
@@ -6,6 +6,8 @@ import {
   apiGetSupplyOrders, apiGetMySupplyOrders, apiCreateSupplyOrder, apiUpdateSupplyOrder, apiDeleteSupplyOrder,
   apiConfirmSupplyOrder, apiRejectSupplyOrder, apiShipSupplyOrder, apiRequestSupplyPaymentShortfall, apiCompleteSupplyOrder, apiResubmitSupplyOrderProof,
 } from '@/shared/lib/api'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
+import { readPublicCache, writePublicCache } from '@/shared/lib/publicCache'
 
 const SuppliesContext = createContext(null)
 
@@ -58,9 +60,12 @@ export function SuppliesProvider({ children }) {
   const isAdmin = roles.includes('admin')
   const isClient = roles.includes('cliente')
 
-  const [products, setProducts] = useState([])
+  const [products, setProducts] = useState(() => (readPublicCache('products') ?? []).map(fromApiProduct))
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  // Identifica la sesión vigente: una respuesta pedida con la anterior se descarta.
+  const sessionRef = useRef(0)
   // El carrito vive aquí (no en la página de la tienda) para que sobreviva
   // la navegación a /login o /registro cuando un visitante sin cuenta
   // intenta comprar: esas rutas desmontan la página de la tienda, y un
@@ -69,25 +74,33 @@ export function SuppliesProvider({ children }) {
   const [cart, setCart] = useState([])
 
   async function refreshProducts() {
-    const data = isAdmin ? await apiGetAllSupplyProducts(user.token) : await apiGetSupplyProducts()
+    const session = sessionRef.current
+    const data = await fetchFresh(() => (isAdmin ? apiGetAllSupplyProducts(user.token) : apiGetSupplyProducts()))
+    if (session !== sessionRef.current) return
     setProducts(data.map(fromApiProduct))
+    setError('')
+    if (!isAdmin) writePublicCache('products', data)
   }
 
   async function refreshOrders() {
-    if (isAdmin) setOrders((await apiGetSupplyOrders(user.token)).map(fromApiOrder))
-    else if (isClient && user?.token) setOrders((await apiGetMySupplyOrders(user.token)).map(fromApiOrder))
-    else setOrders([])
+    if (!user?.token || (!isAdmin && !isClient)) { setOrders([]); return }
+    const session = sessionRef.current
+    const data = await fetchFresh(() => (isAdmin ? apiGetSupplyOrders(user.token) : apiGetMySupplyOrders(user.token)))
+    if (session === sessionRef.current) setOrders(data.map(fromApiOrder))
   }
 
   useEffect(() => {
-    let cancelled = false
+    const session = ++sessionRef.current
     setLoading(true)
-    Promise.all([refreshProducts(), refreshOrders()])
-      .catch(() => { /* la tienda pública sigue mostrándose vacía; el catálogo es lo único público */ })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+    // Por separado: el catálogo se muestra apenas llega, sin esperar los pedidos.
+    refreshProducts()
+      .catch(err => { if (session === sessionRef.current) setError(err.message) })
+      .finally(() => { if (session === sessionRef.current) setLoading(false) })
+    refreshOrders().catch(() => { /* se reintenta con la próxima actualización */ })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token, isAdmin, isClient])
+
+  useLiveUpdates(['supplies'], () => Promise.all([refreshProducts(), refreshOrders()]))
 
   async function addProduct(data) {
     const created = fromApiProduct(await apiCreateSupplyProduct(toApiProductPayload(data), user.token))
@@ -230,7 +243,7 @@ export function SuppliesProvider({ children }) {
 
   return (
     <SuppliesContext.Provider value={{
-      loading,
+      loading, error,
       products, activeProducts, addProduct, updateProduct, deleteProduct, toggleProductActive,
       orders, createOrder, updateOrder, deleteOrder, confirmOrder, rejectOrder, shipOrder, requestPaymentShortfall, completeOrder, resubmitProof, pendingOrdersCount,
       cart, addToCart, changeCartQty, removeFromCart, clearCart, cartCount, cartTotal,

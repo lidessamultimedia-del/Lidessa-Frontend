@@ -66,7 +66,7 @@ function PublicLayout({ theme, setTheme }) {
 // (incluido admin/profesor) mientras el sitio es solo visual.
 function ProtectedRoute({ roles, enabled = true, children }) {
   const { user, initialized } = useAuth()
-  if (!initialized) return null
+  if (!initialized) return <PanelLoading />
   if (!LOGIN_ENABLED || !enabled) return <Navigate to="/" replace />
   // Cuentas vinculadas (ver 2.2): el acceso depende de tener el rol en algún
   // momento de la cuenta (user.roles), no solo del rol principal — así quien

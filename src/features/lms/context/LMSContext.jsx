@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import {
   apiGetSubmission, apiSaveSubmission, apiMarkSubmissionSeen, apiGradeSubmission,
@@ -16,12 +16,11 @@ import {
   apiGetDocumentTypes, apiCreateDocumentType, apiUpdateDocumentType, apiDeleteDocumentType,
   apiGetPersonProfiles, apiCreatePersonProfile, apiUpdatePersonProfile,
 } from '@/shared/lib/api'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
+import { readPublicCache, writePublicCache } from '@/shared/lib/publicCache'
+import { todayISO } from '@/shared/lib/dates'
 
 const LMSContext = createContext(null)
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10)
-}
 
 // Escala de calificación: 0-10 con un decimal. El examen pesa el doble que
 // una actividad en el promedio ponderado del curso; se aprueba con 8.0 o más.
@@ -32,6 +31,8 @@ export const QUIZ_WEIGHT = 2
 
 const defaultState = {
   directory: [],
+  // Fichas (documento, nombres, ingreso) de cualquier cuenta, también clientes.
+  profiles: [],
   courses: [],
   topics: [],
   lessons: [],
@@ -148,11 +149,11 @@ function fromApiCourse(c) {
     studentIds: (c.students ?? []).map(s => String(s.id)),
     createdAt: c.createdAt?.slice(0, 10) ?? '',
     published: c.published,
-    visible: true,
-    startDate: '',
-    endDate: '',
+    visible: c.visible ?? true,
+    startDate: c.startDate ?? '',
+    endDate: c.endDate ?? '',
     format: c.format,
-    completionTrackingEnabled: true,
+    completionTrackingEnabled: c.completionTrackingEnabled ?? true,
     requiresPassword: c.requiresPassword,
     password: '',
     selfEnrollment: c.selfEnrollment,
@@ -257,6 +258,8 @@ function toDirectoryEntry(u, profile) {
   return {
     id: String(u.id), name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, active: u.active ?? true,
     joined: profile?.joinedDate ?? '',
+    firstName: profile?.firstName || undefined,
+    lastName: profile?.lastName || undefined,
     documentType: profile?.documentTypeName ?? '',
     documentNumber: profile?.documentNumber ?? '',
     profileRemoteId: profile?.id ?? null,
@@ -301,9 +304,41 @@ function fromApiDocumentType(dt) {
   return { name: dt.name, remoteId: dt.id }
 }
 
+// Mensajería: el backend ya agrupa las conversaciones (una por curso +
+// contraparte); se usa esa lista solo para saber qué hilos existen y traer
+// cada uno completo — así threadMessages/staffConversations/
+// studentConversations calculan sobre el estado local ya sincronizado.
+async function fetchMessages(isStaff, token) {
+  const conversations = (await (isStaff ? apiGetStaffConversations(token) : apiGetStudentConversations(token))) ?? []
+  return (await Promise.all(conversations.map(c => apiGetThread(c.courseId, c.otherUserId, token)))).flat()
+}
+
 async function fetchRemoteLms(user) {
   const token = user.token
-  const apiDocumentTypes = await apiGetDocumentTypes(token)
+  const isStaff = user.role === 'admin' || user.role === 'profesor'
+  // Cuentas vinculadas (ver 2.2): se mira la lista de roles, no solo el
+  // principal — un cliente al que se le agregó el rol estudiante también
+  // tiene progreso.
+  const isStudent = user.role === 'estudiante' || !!user.roles?.includes('estudiante')
+  // Lo que no depende de los cursos se pide a la vez; en fila, cada espera al
+  // servidor se sumaba a la siguiente.
+  const independent = Promise.all([
+    apiGetDocumentTypes(token),
+    // El admin necesita las cuentas reales (no solo las que ya están en algún
+    // curso) para asignar profesores e inscribir estudiantes.
+    user.role === 'admin' ? apiGetUsers(token) : [],
+    // El estudiante necesita saber quién es el admin para poder escribirle
+    // (GetUsers es admin-only, por eso este endpoint aparte).
+    isStudent ? apiGetAdminContact(token).catch(() => null) : null,
+    fetchMessages(isStaff, token),
+    // Historial de certificaciones (admin-only en el backend); sin esto, al
+    // recargar se volverían a mostrar como "listos para certificar".
+    user.role === 'admin' ? apiGetCertifications(token) : [],
+    // PersonProfilesController es admin+profesor; el estudiante no tiene
+    // acceso (403), por eso no se intenta para ese rol.
+    isStaff ? apiGetPersonProfiles(token) : [],
+  ])
+  independent.catch(() => {}) // Si fallan también los cursos, el error que se muestra es ese.
   const apiCourses = await apiGetMyCourses(token)
   const perCourse = await Promise.all(apiCourses.map(async c => {
     const [courseTopics, courseQuizzes, courseLessons, courseAssignments] = await Promise.all([
@@ -313,10 +348,9 @@ async function fetchRemoteLms(user) {
   }))
   const apiQuizzes = perCourse.flatMap(p => p.courseQuizzes)
   const apiAssignments = perCourse.flatMap(p => p.courseAssignments)
-  const isStaff = user.role === 'admin' || user.role === 'profesor'
   // Un estudiante no asignado a un examen/tarea recibe 403 en su intento o
   // entrega — se ignora.
-  const [apiAttempts, apiSubmissions] = await Promise.all(isStaff
+  const attemptsAndSubmissions = Promise.all(isStaff
     ? [
         Promise.all(apiQuizzes.map(q => apiGetQuizAttempts(q.id, token))).then(r => r.flat()),
         Promise.all(apiAssignments.map(a => apiGetSubmissions(a.id, token))).then(r => r.flat()),
@@ -325,13 +359,11 @@ async function fetchRemoteLms(user) {
         Promise.all(apiQuizzes.map(q => apiGetQuizAttempt(q.id, token).catch(() => null))).then(r => r.filter(Boolean)),
         Promise.all(apiAssignments.map(a => apiGetSubmission(a.id, token).catch(() => null))).then(r => r.filter(Boolean)),
       ])
+  attemptsAndSubmissions.catch(() => {}) // El error se lanza en el await de abajo.
   // Lecciones ya completadas por el estudiante: sin esto, al recargar se
   // volverían a bloquear las siguientes (isLessonUnlocked).
-  // Cuentas vinculadas (ver 2.2): se mira la lista de roles, no solo el
-  // principal — un cliente al que se le agregó el rol estudiante también
-  // tiene progreso. El .catch es para cuentas con otro rol del LMS además
-  // (p. ej. profesor+estudiante): en los cursos que dicta no tiene progreso.
-  const isStudent = user.role === 'estudiante' || !!user.roles?.includes('estudiante')
+  // El .catch es para cuentas con otro rol del LMS además (p. ej.
+  // profesor+estudiante): en los cursos que dicta no tiene progreso.
   const lessonProgress = isStudent
     ? (await Promise.all(apiCourses.map(async c => {
         const progress = await Promise.resolve(apiGetCourseProgress(c.id, token)).catch(() => null)
@@ -340,33 +372,14 @@ async function fetchRemoteLms(user) {
         }))
       }))).flat()
     : []
-  // El admin necesita las cuentas reales (no solo las que ya están en algún
-  // curso) para asignar profesores e inscribir estudiantes.
-  const accounts = user.role === 'admin' ? (await apiGetUsers(token)) ?? [] : []
-  // El estudiante necesita saber quién es el admin para poder escribirle
-  // (GetUsers es admin-only, por eso este endpoint aparte).
-  const adminContact = isStudent ? await apiGetAdminContact(token).catch(() => null) : null
-  // Mensajería: el backend ya agrupa las conversaciones (una por curso +
-  // contraparte); se usa esa lista solo para saber qué hilos existen y traer
-  // cada uno completo — así threadMessages/staffConversations/
-  // studentConversations (que ya existían para los mock) siguen funcionando
-  // igual, calculando sobre el estado local ya sincronizado.
-  const conversationPairs = (isStaff
-    ? (await apiGetStaffConversations(token)) ?? []
-    : (await apiGetStudentConversations(token)) ?? []
-  ).map(c => ({ courseId: c.courseId, otherUserId: c.otherUserId }))
-  const apiMessages = (await Promise.all(
-    conversationPairs.map(({ courseId, otherUserId }) => apiGetThread(courseId, otherUserId, token))
-  )).flat()
-  // Historial de certificaciones (admin-only en el backend); sin esto, al
-  // recargar se volverían a mostrar como "listos para certificar".
-  const certifications = user.role === 'admin' ? (await apiGetCertifications(token)) ?? [] : []
-  // PersonProfilesController es admin+profesor; el estudiante no tiene
-  // acceso (403), por eso no se intenta para ese rol.
-  const personProfiles = isStaff ? ((await apiGetPersonProfiles(token)) ?? []).map(fromApiPersonProfile) : []
+  const [apiAttempts, apiSubmissions] = await attemptsAndSubmissions
+  const [documentTypes, users, adminContact, apiMessages, apiCertifications, apiProfiles] = await independent
+  const accounts = users ?? []
+  const certifications = apiCertifications ?? []
+  const personProfiles = (apiProfiles ?? []).map(fromApiPersonProfile)
   const profileByUserId = new Map(personProfiles.map(p => [p.userId, p]))
   return {
-    documentTypes: apiDocumentTypes.map(fromApiDocumentType),
+    documentTypes: (documentTypes ?? []).map(fromApiDocumentType),
     courses: apiCourses.map(fromApiCourse),
     topics: perCourse.flatMap(p => p.courseTopics).map(fromApiTopic),
     lessons: perCourse.flatMap(p => p.courseLessons).map(fromApiLesson),
@@ -377,6 +390,7 @@ async function fetchRemoteLms(user) {
     lessonProgress,
     messages: apiMessages.map(fromApiMessage),
     certifications: certifications.map(fromApiCertification),
+    profiles: personProfiles,
     people: [
       ...accounts.filter(u => u.role === 'profesor' || u.role === 'estudiante')
         .map(u => toDirectoryEntry(u, profileByUserId.get(String(u.id)))),
@@ -390,7 +404,7 @@ export function LMSProvider({ children }) {
   const { registeredStudents, allUsers, user } = useAuth()
   const [state, setState] = useState(defaultState)
 
-  const { directory, courses, topics, lessons, assignments, submissions, lessonProgress, quizzes, quizAttempts, documentTypes, messages, certifications } = state
+  const { directory, profiles, courses, topics, lessons, assignments, submissions, lessonProgress, quizzes, quizAttempts, documentTypes, messages, certifications } = state
 
   // Red de seguridad: el registro público (Register.jsx) agrega al estudiante
   // aquí en el mismo paso en que crea su cuenta, pero si esa llamada puntual
@@ -400,6 +414,9 @@ export function LMSProvider({ children }) {
   // Esto reconcilia automáticamente: cualquier cuenta con rol estudiante que
   // no esté todavía en el directorio se agrega sola.
   useEffect(() => {
+    // Al admin la lista completa se la da el servidor (ver syncRemote); agregar
+    // desde aquí podría revivir una cuenta recién eliminada.
+    if (user?.token && user.role === 'admin') return
     const directoryEmails = new Set(directory.map(u => u.email.toLowerCase()))
     const missing = registeredStudents.filter(s => !directoryEmails.has(s.email.toLowerCase()))
     if (missing.length === 0) return
@@ -413,51 +430,58 @@ export function LMSProvider({ children }) {
         ...s.directory,
       ],
     }))
-  }, [registeredStudents, directory])
+  }, [registeredStudents, directory, user?.token, user?.role])
 
   // Al iniciar sesión (hay token) se cargan los cursos/temas/tareas/exámenes reales
   // y se reemplazan los que ya hubiera de la API; los mock no se tocan. Si la
   // API no responde, el LMS sigue funcionando solo con los datos mock.
   const [remoteSyncError, setRemoteSyncError] = useState('')
-  useEffect(() => {
+  const sessionRef = useRef(null)
+  async function syncRemote() {
     // Cuentas vinculadas (ver 2.2): una cuenta puede ser solo "cliente"
     // (Suministros) sin ningún rol del LMS — para esa no hay nada que
     // sincronizar aquí (y los endpoints de cursos/mensajería le darían 403).
     const roles = user?.roles ?? (user?.role ? [user.role] : [])
     if (!user?.token || !roles.some(r => r === 'admin' || r === 'profesor' || r === 'estudiante')) return
-    let cancelled = false
-    fetchRemoteLms(user)
-      .then(remote => {
-        if (cancelled) return
-        setRemoteSyncError('')
-        setState(s => {
-          const knownIds = new Set(s.directory.map(u => u.id))
-          const remoteCourseIds = new Set(remote.courses.map(c => c.id))
-          return {
-            ...s,
-            documentTypes: [...s.documentTypes.filter(d => !d.remoteId), ...remote.documentTypes],
-            courses: [...s.courses.filter(c => !c.remoteId), ...remote.courses],
-            topics: [...s.topics.filter(t => !t.remoteId), ...remote.topics],
-            lessons: [...s.lessons.filter(l => !l.remoteId), ...remote.lessons],
-            assignments: [...s.assignments.filter(a => !a.remoteId), ...remote.assignments],
-            submissions: [...s.submissions.filter(sub => !sub.remoteId), ...remote.submissions],
-            quizzes: [...s.quizzes.filter(q => !q.remoteId), ...remote.quizzes],
-            quizAttempts: [...s.quizAttempts.filter(a => !a.remoteId), ...remote.quizAttempts],
-            lessonProgress: [
-              ...s.lessonProgress.filter(p => !(p.studentId === user.id && remoteCourseIds.has(p.courseId))),
-              ...remote.lessonProgress,
-            ],
-            messages: [...s.messages.filter(m => !m.remoteId), ...remote.messages],
-            certifications: [...s.certifications.filter(c => !c.remoteId), ...remote.certifications],
-            directory: [
-              ...s.directory,
-              ...remote.people.filter((p, i, all) => !knownIds.has(p.id) && all.findIndex(o => o.id === p.id) === i),
-            ],
-          }
-        })
-      })
-      .catch(err => { if (!cancelled) setRemoteSyncError(err.message) })
-    return () => { cancelled = true }
+    const token = user.token
+    const remote = await fetchFresh(() => fetchRemoteLms(user))
+    if (sessionRef.current !== token) return
+    setRemoteSyncError('')
+    setState(s => {
+      const remoteCourseIds = new Set(remote.courses.map(c => c.id))
+      const peopleById = new Map(s.directory.map(u => [u.id, u]))
+      return {
+        ...s,
+        profiles: remote.profiles,
+        documentTypes: [...s.documentTypes.filter(d => !d.remoteId), ...remote.documentTypes],
+        courses: [...s.courses.filter(c => !c.remoteId), ...remote.courses],
+        topics: [...s.topics.filter(t => !t.remoteId), ...remote.topics],
+        lessons: [...s.lessons.filter(l => !l.remoteId), ...remote.lessons],
+        assignments: [...s.assignments.filter(a => !a.remoteId), ...remote.assignments],
+        submissions: [...s.submissions.filter(sub => !sub.remoteId), ...remote.submissions],
+        quizzes: [...s.quizzes.filter(q => !q.remoteId), ...remote.quizzes],
+        quizAttempts: [...s.quizAttempts.filter(a => !a.remoteId), ...remote.quizAttempts],
+        lessonProgress: [
+          ...s.lessonProgress.filter(p => !(p.studentId === user.id && remoteCourseIds.has(p.courseId))),
+          ...remote.lessonProgress,
+        ],
+        messages: [...s.messages.filter(m => !m.remoteId), ...remote.messages],
+        certifications: [...s.certifications.filter(c => !c.remoteId), ...remote.certifications],
+        // Las cuentas reales (id numérico) se reemplazan por las del servidor,
+        // para que se vean los cambios de nombre/estado y las eliminadas.
+        directory: [
+          ...s.directory.filter(u => !/^\d+$/.test(u.id)),
+          ...remote.people
+            .filter((p, i, all) => all.findIndex(o => o.id === p.id) === i)
+            .map(p => ({ ...peopleById.get(p.id), ...p })),
+        ],
+      }
+    })
+  }
+  useEffect(() => {
+    sessionRef.current = user?.token ?? null
+    const token = sessionRef.current
+    syncRemote().catch(err => { if (sessionRef.current === token) setRemoteSyncError(err.message) })
     // Solo cuando cambia la sesión (token), no en cada render del usuario.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token])
@@ -467,19 +491,26 @@ export function LMSProvider({ children }) {
   // (o un cliente puro de Suministros) nunca disparaba ninguna carga de
   // cursos, así que publicCourses se quedaba vacío para siempre y la página
   // pública nunca mostraba ningún curso, aunque ya estuviera publicado.
-  useEffect(() => {
+  async function syncCatalog() {
     const roles = user?.roles ?? (user?.role ? [user.role] : [])
     if (user?.token && roles.some(r => r === 'admin' || r === 'profesor' || r === 'estudiante')) return
-    let cancelled = false
-    apiGetCourseCatalog()
-      .then(apiCourses => {
-        if (cancelled) return
-        const catalog = apiCourses.map(fromApiCourse)
-        setState(s => ({ ...s, courses: [...s.courses.filter(c => !c.remoteId), ...catalog] }))
-      })
-      .catch(() => { /* la página pública sigue funcionando, solo sin cursos */ })
-    return () => { cancelled = true }
+    const token = user?.token ?? null
+    const apply = catalog => {
+      if (sessionRef.current === token) setState(s => ({ ...s, courses: [...s.courses.filter(c => !c.remoteId), ...catalog.map(fromApiCourse)] }))
+    }
+    const cached = readPublicCache('courses')
+    if (cached && courses.length === 0) apply(cached)
+    const catalog = (await fetchFresh(apiGetCourseCatalog)) ?? []
+    apply(catalog)
+    writePublicCache('courses', catalog)
+  }
+  useEffect(() => {
+    syncCatalog().catch(() => { /* la página pública sigue funcionando, solo sin cursos */ })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token])
+
+  // 'users' también: nombres, estado y perfiles de personas salen en los cursos.
+  useLiveUpdates(['lms', 'users'], () => Promise.all([syncRemote(), syncCatalog()]))
 
   // ── Directory (profesores / estudiantes) ──
   // El perfil (nombre, documento, fecha de ingreso) vive en
@@ -497,35 +528,40 @@ export function LMSProvider({ children }) {
       documentTypeId: dt?.remoteId ?? null,
       documentNumber: entry.documentNumber ?? '',
       courseInterest: entry.courseInterest ?? null,
-      joinedDate: entry.joined || new Date().toISOString().slice(0, 10),
+      joinedDate: entry.joined || todayISO(),
     }
   }
+  const profileOf = userId => profiles.find(p => p.userId === userId) ?? null
+  // Crea o actualiza la ficha de una cuenta. Sirve igual para clientes, que no
+  // están en el directorio del LMS.
+  async function saveProfile(userId, data) {
+    const current = profileOf(userId)
+    const payload = toProfilePayload({
+      firstName: current?.firstName, lastName: current?.lastName,
+      documentType: current?.documentTypeName, documentNumber: current?.documentNumber,
+      courseInterest: current?.courseInterest, joined: current?.joinedDate, ...data,
+    })
+    const saved = fromApiPersonProfile(current
+      ? await apiUpdatePersonProfile(current.id, payload, user.token)
+      : await apiCreatePersonProfile({ userId: Number(userId), ...payload }, user.token))
+    setState(s => ({ ...s, profiles: [...s.profiles.filter(p => p.userId !== userId), saved] }))
+    return saved
+  }
+  // Si la ficha no se puede guardar, la cuenta ya existe igual: se muestra en
+  // el directorio y el error se lanza para que el panel avise.
   async function addDirectoryUser(data) {
-    const entry = { id: `u${Date.now()}`, active: true, joined: new Date().toISOString().slice(0, 10), ...data }
-    if (user?.token && hasProfileFields(entry)) {
-      try {
-        const created = await apiCreatePersonProfile({ userId: Number(entry.id), ...toProfilePayload(entry) }, user.token)
-        entry.profileRemoteId = created.id
-      } catch { /* la cuenta se guarda igual aunque el perfil falle */ }
-    }
-    setState(s => ({ ...s, directory: [entry, ...s.directory] }))
+    const entry = { id: `u${Date.now()}`, active: true, joined: todayISO(), ...data }
+    setState(s => ({ ...s, directory: [entry, ...s.directory.filter(u => u.id !== entry.id)] }))
+    if (user?.token && hasProfileFields(entry)) await saveProfile(entry.id, entry)
     return entry
   }
   async function updateDirectoryUser(id, data) {
-    const current = directory.find(u => u.id === id)
-    const merged = { ...current, ...data }
-    let profileRemoteId = current?.profileRemoteId ?? null
+    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, ...data } : u) }))
     if (user?.token && hasProfileFields(data)) {
-      try {
-        if (profileRemoteId) {
-          await apiUpdatePersonProfile(profileRemoteId, toProfilePayload(merged), user.token)
-        } else {
-          const created = await apiCreatePersonProfile({ userId: Number(id), ...toProfilePayload(merged) }, user.token)
-          profileRemoteId = created.id
-        }
-      } catch { /* se guarda igual local aunque el perfil falle */ }
+      const { firstName, lastName, documentType, documentNumber, courseInterest } = data
+      await saveProfile(id, Object.fromEntries(Object.entries({ firstName, lastName, documentType, documentNumber, courseInterest })
+        .filter(([, value]) => value !== undefined)))
     }
-    setState(s => ({ ...s, directory: s.directory.map(u => u.id === id ? { ...u, ...data, profileRemoteId } : u) }))
   }
   // Antes solo cambiaba el estado local — el admin veía "Activo"/"Inactivo"
   // pero la cuenta real seguía pudiendo (o no) iniciar sesión igual, porque
@@ -619,6 +655,11 @@ export function LMSProvider({ children }) {
       selfEnrollment: !!course.selfEnrollment,
       guestAccess: !!course.guestAccess,
       published: !!course.published,
+      listed: !!course.listed,
+      visible: course.visible ?? true,
+      startDate: course.startDate || null,
+      endDate: course.endDate || null,
+      completionTrackingEnabled: course.completionTrackingEnabled ?? true,
       duration: course.duration || null,
       modality: course.modality || null,
       certified: !!course.certified,
@@ -636,17 +677,13 @@ export function LMSProvider({ children }) {
       return course
     }
 
-    const course = { id: `c${Date.now()}`, studentIds: [], createdAt: new Date().toISOString().slice(0, 10), ...data }
+    const course = { id: `c${Date.now()}`, studentIds: [], createdAt: todayISO(), ...data }
     setState(s => ({ ...s, courses: [course, ...s.courses] }))
     return course
   }
   // En cursos reales (remoteId) se guardan en CoursesController; en los mock, solo en local.
   // El PUT no devuelve los estudiantes inscritos (solo GET /mine los trae), así
-  // que se conservan los que ya había en el estado local. Tampoco existen en
-  // CourseRequest los campos propios del catálogo público (intro, duration,
-  // modality, objectives, certified) — fromApiCourse los resetea a su valor
-  // por defecto, así que se restauran desde `merged` para no perder lo que el
-  // admin acaba de escribir en CatalogCourseFormModal.
+  // que se conservan los que ya había en el estado local.
   async function updateCourse(id, data) {
     const course = courses.find(c => c.id === id)
     if (course?.remoteId) {
@@ -657,8 +694,6 @@ export function LMSProvider({ children }) {
         ...s,
         courses: s.courses.map(c => c.id === id ? {
           ...updated, studentIds: c.studentIds,
-          visible: merged.visible, startDate: merged.startDate, endDate: merged.endDate,
-          completionTrackingEnabled: merged.completionTrackingEnabled,
         } : c),
       }))
       return
@@ -1058,16 +1093,16 @@ export function LMSProvider({ children }) {
   // Si el intento/entrega viene del backend real, además se persiste con
   // PUT /api/quiz-attempts/{id}/allow-retry o /api/submissions/{id}/allow-retry
   // (mismo esquema que markGradeSeen).
-  function allowRetry(kind, id) {
+  async function allowRetry(kind, id) {
     if (kind === 'quiz') {
       const attempt = quizAttempts.find(a => a.id === id)
       if (attempt?.remoteId && user?.token) {
-        apiAllowQuizRetry(attempt.remoteId, user.token).catch(() => {})
+        await apiAllowQuizRetry(attempt.remoteId, user.token)
       }
     } else {
       const sub = submissions.find(s => s.id === id)
       if (sub?.remoteId && user?.token) {
-        apiAllowSubmissionRetry(sub.remoteId, user.token).catch(() => {})
+        await apiAllowSubmissionRetry(sub.remoteId, user.token)
       }
     }
     setState(s => (
@@ -1486,7 +1521,7 @@ export function LMSProvider({ children }) {
 
   const value = {
     directory, courses, topics, lessons, assignments, submissions, lessonProgress, quizzes, quizAttempts, documentTypes,
-    addDirectoryUser, updateDirectoryUser, toggleDirectoryUserActive, deleteDirectoryUser,
+    addDirectoryUser, updateDirectoryUser, saveProfile, profileOf, toggleDirectoryUserActive, deleteDirectoryUser,
     addDocumentType, updateDocumentType, deleteDocumentType,
     addCourse, updateCourse, deleteCourse, enrollStudent, unenrollStudent,
     addTopic, updateTopic, deleteTopic,

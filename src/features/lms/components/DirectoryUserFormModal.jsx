@@ -30,7 +30,9 @@ export default function DirectoryUserFormModal({ user, role, documentTypes = [],
   const [errors, setErrors] = useState({})
   // Al editar, la contraseña está oculta tras un botón para que quede claro
   // que no hace falta tocarla.
-  const [changePassword, setChangePassword] = useState(!user)
+  const [changePassword, setChangePassword] = useState(false)
+  // Las cuentas nuevas de profesor/estudiante se crean por invitación.
+  const byInvitation = !user
 
   function update(patch) {
     setForm(f => ({ ...f, ...patch }))
@@ -79,7 +81,7 @@ export default function DirectoryUserFormModal({ user, role, documentTypes = [],
               {user ? `Editar ${roleLabel}` : `Nuevo ${roleLabel}`}
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>
-              {user ? 'Actualice los datos y el acceso de este usuario.' : 'Podrá iniciar sesión con el correo y la contraseña que indique.'}
+              {user ? 'Actualice los datos y el acceso de este usuario.' : 'Le llegará un correo con un enlace para crear su contraseña y activar la cuenta.'}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar"
@@ -127,7 +129,11 @@ export default function DirectoryUserFormModal({ user, role, documentTypes = [],
             </FormSection>
 
             <FormSection icon={Lock} title="Acceso">
-              {!changePassword ? (
+              {byInvitation ? (
+                <p className="text-sm rounded-lg px-3 py-2.5" style={{ backgroundColor: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--muted-foreground)' }}>
+                  La persona elige su propia contraseña desde el enlace del correo. Mientras tanto la cuenta aparece como inactiva.
+                </p>
+              ) : !changePassword ? (
                 <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5" style={{ backgroundColor: 'var(--muted)', border: '1px solid var(--border)' }}>
                   <span className="text-sm" style={{ color: 'var(--muted-foreground)' }}>La contraseña actual se mantiene.</span>
                   <button type="button" onClick={() => setChangePassword(true)}

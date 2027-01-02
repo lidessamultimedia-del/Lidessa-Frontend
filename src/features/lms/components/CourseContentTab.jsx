@@ -1,4 +1,5 @@
 import { BookOpen, FileText, HelpCircle, Paperclip, Plus, Edit2, Trash, Check, X } from '@/shared/components/Icons'
+import { parseDate } from '@/shared/lib/dates'
 import { ASSIGNMENT_WEIGHT, QUIZ_WEIGHT } from '../context/LMSContext'
 
 export default function CourseContentTab({
@@ -124,9 +125,9 @@ function StatusBadge({ item, lms, color }) {
     return <span className="text-xs font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }}>Borrador</span>
   }
   if (lms.isPublished(item)) {
-    return <span className="text-xs font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(22,163,74,0.12)', color: '#16a34a' }}>✓ Publicado {new Date(item.publishAt).toLocaleDateString('es-CO')}</span>
+    return <span className="text-xs font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(22,163,74,0.12)', color: '#16a34a' }}>✓ Publicado {parseDate(item.publishAt).toLocaleDateString('es-CO')}</span>
   }
-  return <span className="text-xs font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${color}1a`, color }}>Programado: {new Date(item.publishAt).toLocaleDateString('es-CO')}</span>
+  return <span className="text-xs font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${color}1a`, color }}>Programado: {parseDate(item.publishAt).toLocaleDateString('es-CO')}</span>
 }
 
 function KindSection({ kind, label, addLabel, emptyText, rows, lms, onAdd, onEdit, onDelete, onPublish, weightPct }) {

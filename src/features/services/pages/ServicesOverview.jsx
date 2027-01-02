@@ -5,7 +5,7 @@ import { useScrollReveal } from '@/shared/hooks/useScrollReveal'
 
 const categoryMeta = [
   {
-    image: '/assets/GestionEmpresas.jpg',
+    image: '/assets/GestionEmpresas.webp',
     summary: 'Ofrecemos soluciones integrales para optimizar la administración y operación de su empresa, enfocándonos en el desarrollo estratégico, eficiencia operativa y cumplimiento normativo para impulsar el crecimiento sostenible y el éxito empresarial.',
   },
   {
@@ -17,7 +17,7 @@ const categoryMeta = [
     summary: 'Proveemos capacitación especializada en diversas áreas empresariales, incluyendo Sistemas de Gestión de Seguridad y Salud en el Trabajo (SG-SST), Bases de Datos, Plan de Manejo Integral de Residuos Sólidos (PMIRS), Mallas Curriculares, y más. Nuestro servicio está diseñado para asegurar que tanto empleados como directivos estén plenamente capacitados en normativas, procedimientos y buenas prácticas, garantizando un entorno laboral eficiente y seguro en todo tipo de empresas, incluyendo propiedades horizontales e instituciones educativas.',
   },
   {
-    image: '/assets/ph1.jpg',
+    image: '/assets/ph1.webp',
     summary: 'En el ámbito de la administración de Propiedades Horizontales (PH), asegurar el funcionamiento óptimo y la seguridad de las instalaciones es crucial para la satisfacción de los propietarios y la operatividad general del complejo. Una adecuada gestión de las PH requiere la implementación de una serie de servicios y normativas esenciales para garantizar un entorno seguro, conforme a las regulaciones y eficiente en su funcionamiento.',
   },
   {
@@ -35,7 +35,7 @@ export default function ServicesOverview() {
   const categories = categoryList.map((c, i) => ({
     label: c.name,
     active: c.active,
-    image: categoryMeta[i]?.image ?? '/assets/GestionEmpresas.jpg',
+    image: categoryMeta[i]?.image ?? '/assets/GestionEmpresas.webp',
     summary: categoryMeta[i]?.summary ?? `Servicios de la categoría ${c.name}.`,
     items: services.filter(s => s.category === c.name && s.active !== false),
   })).filter(cat => cat.active !== false && cat.items.length > 0)
@@ -88,7 +88,7 @@ export default function ServicesOverview() {
               />
               <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden', boxShadow: '0 25px 60px rgba(0,0,0,0.4)' }}>
                 <img
-                  src="/assets/nuestrosServicios.jpeg"
+                  src="/assets/nuestrosServicios.webp"
                   alt="Nuestros Servicios"
                   className="w-full h-full object-cover"
                   style={{ transition: 'transform 0.4s ease' }}

@@ -83,7 +83,7 @@ export default function DashboardShell({ roleLabel, navItems, activeSection, onS
       }}>
         <div style={{ padding: '22px 16px', borderBottom: `1px solid rgba(${a.rgb},0.15)` }}>
           <div className="flex items-center gap-2.5">
-            <img src="/assets/logolidessa.png" alt="Lidessa" className="shrink-0"
+            <img src="/assets/logolidessa.webp" alt="Lidessa" className="shrink-0"
               style={{ width: 34, height: 34, objectFit: 'contain', filter: `drop-shadow(0 0 6px rgba(${a.rgb},0.35))` }} />
             {sidebarOpen && (
               <div className="min-w-0">

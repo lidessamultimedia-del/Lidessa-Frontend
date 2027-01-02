@@ -4,7 +4,7 @@ import { Plus, Eye, EyeOff } from '@/shared/components/Icons'
 import { toFileUrl } from '@/shared/lib/api'
 import { COURSE_COLORS, COURSE_COLOR_NAMES } from '../utils/courseCard'
 
-const CATEGORIES = ['Liderazgo', 'Formación', 'SST', 'Auditoría', 'Gestión']
+const DEFAULT_CATEGORIES = ['Liderazgo', 'Formación', 'SST', 'Auditoría', 'Gestión']
 
 // La imagen se guarda como base64 directo en memoria (sin backend de
 // archivos todavía) — se limita el tamaño de cada foto para no inflar el
@@ -85,14 +85,17 @@ const PASSWORD_MIN_LENGTH = 6
 const MAX_CAPACITY = 10000
 const CHECKBOX_CLASS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005187] focus-visible:rounded-sm'
 
-export default function CourseFormModal({ course, teachers, showTeacherSelect = false, onSave, onClose }) {
+export default function CourseFormModal({ course, teachers, categories = [], showTeacherSelect = false, onSave, onClose }) {
+  // La categoría actual siempre está en la lista: si no, el selector mostraba
+  // otra distinta de la que el curso tiene guardada.
+  const categoryOptions = [...new Set([course?.category, ...(categories.length ? categories : DEFAULT_CATEGORIES)].filter(Boolean))]
   const [errors, setErrors] = useState({})
   const [form, setForm] = useState({
     name: course?.name ?? '',
     shortName: course?.shortName ?? '',
     description: course?.description ?? '',
-    category: course?.category ?? CATEGORIES[0],
-    teacherId: course?.teacherId ?? teachers?.[0]?.id ?? '',
+    category: course?.category || categoryOptions[0],
+    teacherId: course ? course.teacherId ?? '' : teachers?.[0]?.id ?? '',
     format: course?.format ?? 'topics',
     capacity: course?.capacity ?? 100,
     color: course?.color ?? COURSE_COLORS[0],
@@ -220,7 +223,7 @@ export default function CourseFormModal({ course, teachers, showTeacherSelect = 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Categoría *" fieldId="course-category">
                 <Select id="course-category" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
                 </Select>
               </Field>
               <Field label="Formato del curso *" fieldId="course-format">

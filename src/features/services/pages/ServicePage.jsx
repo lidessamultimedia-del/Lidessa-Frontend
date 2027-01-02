@@ -57,7 +57,7 @@ export default function ServicePage() {
       >
         <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg, rgba(16,41,77,0.9) 0%, rgba(7,20,38,0.75) 100%)' }} />
         <div className="relative max-w-3xl mx-auto px-4 sm:px-6 text-center">
-          <img src="/assets/logolidessa.png" alt="Lidessa" className="mx-auto mb-5 reveal" style={{ width: 80, height: 80, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" className="mx-auto mb-5 reveal" style={{ width: 80, height: 80, objectFit: 'contain' }} />
           <p className="text-xs font-bold uppercase tracking-widest mb-3 reveal" style={{ color: '#e8c766' }}>Servicio</p>
           <h1 className="text-4xl sm:text-5xl font-black text-white mb-5 reveal stagger-1" style={{ fontFamily: 'var(--font-display)' }}>
             {service.title}

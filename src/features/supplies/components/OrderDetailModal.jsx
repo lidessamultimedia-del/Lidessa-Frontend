@@ -109,7 +109,7 @@ export default function OrderDetailModal({ order: o, onClose, onEdit, onDelete, 
             </div>
           </div>
 
-          {o.paymentNote && (
+          {o.paymentNote && o.status === 'pending' && (
             <div className="rounded-lg px-3 py-2.5 text-xs" style={{ backgroundColor: 'rgba(184,134,11,0.12)', border: '1px solid rgba(184,134,11,0.3)', color: '#b8860b' }}>
               <strong>Pago incompleto avisado</strong> — faltan {formatCOP(o.paymentNote.amount)}: "{o.paymentNote.message}"
             </div>

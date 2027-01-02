@@ -72,7 +72,7 @@ export default function ActivateAccount() {
         }}
       >
         <Link to="/" className="relative flex items-center gap-2.5">
-          <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 40, height: 40, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 40, height: 40, objectFit: 'contain' }} />
           <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'white' }}>
             Lide<span style={{ color: '#84b6f4' }}>ssa</span>
           </span>
@@ -98,7 +98,7 @@ export default function ActivateAccount() {
       <div className="flex items-center justify-center px-6 py-16">
         <div className="w-full max-w-sm">
           <Link to="/" className="lg:hidden flex items-center gap-2.5 mb-10">
-            <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
+            <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
             <span className="text-xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)' }}>
               Lide<span style={{ color: '#4d82bc' }}>ssa</span>
             </span>
@@ -156,7 +156,7 @@ function AuthMessage({ title, message, action }) {
     <div className="min-h-screen flex items-center justify-center px-6" style={{ backgroundColor: 'var(--background)' }}>
       <div className="w-full max-w-sm text-center">
         <Link to="/" className="flex items-center justify-center gap-2.5 mb-8">
-          <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 36, height: 36, objectFit: 'contain' }} />
           <span className="text-xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)' }}>
             Lide<span style={{ color: '#4d82bc' }}>ssa</span>
           </span>

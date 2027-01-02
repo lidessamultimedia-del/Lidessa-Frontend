@@ -56,6 +56,7 @@ async function renderAs(user) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   mockBackend()
 })
 

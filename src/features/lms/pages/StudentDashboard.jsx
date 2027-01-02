@@ -1,3 +1,4 @@
+import { parseDate } from '@/shared/lib/dates'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { useLMS, MAX_GRADE, PASS_THRESHOLD } from '@/features/lms/context/LMSContext'
@@ -25,7 +26,7 @@ const navItems = [
 
 function formatDate(iso) {
   if (!iso) return '—'
-  const d = new Date(iso)
+  const d = parseDate(iso)
   const datePart = d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
   const hasTime = iso.includes('T') && !iso.endsWith('T00:00')
   return hasTime ? `${datePart}, ${d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}` : datePart
@@ -71,7 +72,7 @@ export default function StudentDashboard({ theme, setTheme }) {
   const [messagesPage, setMessagesPage] = useState(1)
   const [participantsPage, setParticipantsPage] = useState(1)
 
-  const myCourses = lms.coursesByStudent(studentId)
+  const myCourses = lms.coursesByStudent(studentId).filter(c => c.visible !== false)
   const selectedCourse = selectedCourseId ? lms.courses.find(c => c.id === selectedCourseId) : null
   const selectedCourseTeacher = selectedCourse ? lms.directoryById(selectedCourse.teacherId) : null
   const selectedCourseTeacherAvatar = selectedCourse ? allUsers.find(u => u.id === selectedCourse.teacherId)?.avatar : null
@@ -1064,7 +1065,9 @@ function formatCountdown(ms) {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-function QuizAttemptForm({ quiz, course, existingAttempt, initialRemainingMs, studentId, onSubmit, onCancel, onTimeUp }) {
+function QuizAttemptForm({ quiz: currentQuiz, course, existingAttempt, initialRemainingMs, studentId, onSubmit, onCancel, onTimeUp }) {
+  // Las preguntas quedan fijas mientras se responde, aunque el profesor las edite.
+  const [quiz] = useState(currentQuiz)
   const pendingReview = existingAttempt && existingAttempt.reviewed === false
   const locked = existingAttempt && (pendingReview || existingAttempt.score >= PASS_THRESHOLD || !existingAttempt.retryAllowed)
   const [answers, setAnswers] = useState(() => quiz.questions.map(q => q.type === 'open' ? '' : null))

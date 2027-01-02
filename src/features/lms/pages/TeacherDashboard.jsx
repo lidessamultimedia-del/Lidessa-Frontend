@@ -22,9 +22,7 @@ import {
   BookOpen, Search, Mail, UserCog,
 } from '@/shared/components/Icons'
 
-function todayISO() {
-  return new Date().toISOString().slice(0, 10)
-}
+import { parseDate, todayISO } from '@/shared/lib/dates'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart2 },
@@ -36,7 +34,7 @@ const navItems = [
 
 function formatDate(iso) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+  return parseDate(iso).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 export default function TeacherDashboard({ theme, setTheme }) {
@@ -44,6 +42,14 @@ export default function TeacherDashboard({ theme, setTheme }) {
   const teacherId = user.id
   const lms = useLMS()
   const { toast } = useToast()
+  async function handleAllowRetry(kind, record, item) {
+    try {
+      await lms.allowRetry(kind, record.id)
+      toast('success', 'Reintento permitido', `${lms.studentName(record.studentId)} — ${item?.title}`)
+    } catch (err) {
+      toast('error', 'No se pudo permitir el reintento', err.message)
+    }
+  }
 
   const [section, setSection] = useState('dashboard')
   const [selectedCourseId, setSelectedCourseId] = useState(null)
@@ -62,7 +68,6 @@ export default function TeacherDashboard({ theme, setTheme }) {
   const [coursesSearch, setCoursesSearch] = useState('')
   const [coursesSort, setCoursesSort] = useState('name')
   const [coursesFilter, setCoursesFilter] = useState('all')
-  const [openMenuId, setOpenMenuId] = useState(null)
 
   // Paginación (10 por página) de cada lista larga del panel.
   const [coursesPage, setCoursesPage] = useState(1)
@@ -132,10 +137,7 @@ export default function TeacherDashboard({ theme, setTheme }) {
   async function handleDeleteConfirm() {
     const { type, id, label } = deleteConfirm
     try {
-      if (type === 'course') {
-        await lms.deleteCourse(id)
-        if (selectedCourseId === id) { setSelectedCourseId(null); setSection('courses') }
-      } else if (type === 'topic') {
+      if (type === 'topic') {
         await lms.deleteTopic(id)
       } else if (type === 'lesson') {
         await lms.deleteLesson(id)
@@ -389,17 +391,7 @@ export default function TeacherDashboard({ theme, setTheme }) {
                 <div className="p-4">
                   <div className="flex items-start justify-between mb-1">
                     <h3 className="font-bold text-sm leading-snug" style={{ fontFamily: 'var(--font-display)', color: 'var(--foreground)' }}>{c.name}</h3>
-                    <button onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
-                      className="text-sm px-1.5 rounded shrink-0" style={{ color: 'var(--muted-foreground)' }}>⋯</button>
                   </div>
-                  {openMenuId === c.id && (
-                    <div className="absolute right-4 mt-1 rounded-lg shadow-lg z-10" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
-                      <button onClick={() => { setDeleteConfirm({ type: 'course', id: c.id, label: c.name }); setOpenMenuId(null) }}
-                        className="text-xs px-4 py-2 font-medium block w-full text-left" style={{ color: '#dc2626' }}>
-                        Eliminar
-                      </button>
-                    </div>
-                  )}
                   <p className="text-xs mb-2" style={{ color: 'var(--muted-foreground)' }}>{c.category}</p>
                   <span className="text-xs px-2 py-0.5 rounded-full font-semibold inline-block mb-3"
                     style={{ backgroundColor: c.published ? 'rgba(22,163,74,0.12)' : 'rgba(217,119,6,0.12)', color: c.published ? '#16a34a' : '#d97706' }}>
@@ -641,7 +633,7 @@ export default function TeacherDashboard({ theme, setTheme }) {
                   {sub.status === 'graded' ? `Calificada · ${sub.grade}/${assignment?.maxScore}` : 'Pendiente'}
                 </span>
                 {failed && !sub.retryAllowed && (
-                  <button onClick={() => { lms.allowRetry('assignment', sub.id); toast('success', 'Reintento permitido', `${lms.studentName(sub.studentId)} — ${assignment?.title}`) }}
+                  <button onClick={() => handleAllowRetry('assignment', sub, assignment)}
                     className="text-xs px-3 py-1.5 rounded-lg font-bold shrink-0" style={{ border: '1px solid rgba(0,81,135,0.3)', color: 'var(--primary)' }}>
                     Permitir reintento
                   </button>
@@ -698,7 +690,7 @@ export default function TeacherDashboard({ theme, setTheme }) {
                     {a.reviewed ? `Calificado · ${a.score}/${MAX_GRADE}` : 'Pendiente de revisión'}
                   </span>
                   {failed && !a.retryAllowed && (
-                    <button onClick={() => { lms.allowRetry('quiz', a.id); toast('success', 'Reintento permitido', `${lms.studentName(a.studentId)} — ${quiz?.title}`) }}
+                    <button onClick={() => handleAllowRetry('quiz', a, quiz)}
                       className="text-xs px-3 py-1.5 rounded-lg font-bold shrink-0" style={{ border: '1px solid rgba(0,81,135,0.3)', color: 'var(--primary)' }}>
                       Permitir reintento
                     </button>

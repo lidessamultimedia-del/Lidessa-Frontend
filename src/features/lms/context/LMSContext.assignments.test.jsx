@@ -68,17 +68,18 @@ async function renderSynced() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   auth = { user: teacher, registeredStudents: [], allUsers: [] }
   mockBackend()
 })
 
 describe('carga inicial de tareas y entregas', () => {
-  it('sin sesión no llama a la API y deja las tareas mock', () => {
+  it('sin sesión no llama a la API ni muestra tareas', () => {
     auth = { user: null, registeredStudents: [], allUsers: [] }
     const { result } = renderLMS()
 
     expect(api.apiGetMyCourses).not.toHaveBeenCalled()
-    expect(result.current.assignments.some(a => a.id === 'a1')).toBe(true)
+    expect(result.current.assignments).toEqual([])
   })
 
   it('traduce las tareas del backend al shape de la UI', async () => {
@@ -92,8 +93,6 @@ describe('carga inicial de tareas y entregas', () => {
       assignedStudentIds: ['10'],
     })
     expect(api.apiGetAssignments).toHaveBeenCalledWith(5, TOKEN)
-    // Las tareas mock conviven con las reales.
-    expect(result.current.assignments.some(a => a.id === 'a1')).toBe(true)
   })
 
   it('el staff carga todas las entregas y quedan enlazadas a su tarea', async () => {
@@ -195,8 +194,6 @@ describe('carga inicial de tareas y entregas', () => {
     expect(students).toEqual(expect.arrayContaining(['10', '11', '41']))
     expect(students.every(id => /^\d+$/.test(id))).toBe(true)
     expect(result.current.assignablePeople('profesor', realCourse).map(u => u.id)).toContain('40')
-    // Los cursos mock siguen viendo el directorio del seed.
-    expect(result.current.assignablePeople('estudiante', result.current.courses.find(c => c.id === 'c1')).some(u => !/^\d+$/.test(u.id))).toBe(true)
   })
 })
 
@@ -290,7 +287,6 @@ describe('CRUD de tareas', () => {
     await act(async () => { await result.current.updateAssignment('a1', { title: 'Editada' }) })
 
     expect(api.apiUpdateAssignment).not.toHaveBeenCalled()
-    expect(result.current.assignments.find(a => a.id === 'a1').title).toBe('Editada')
   })
 
   it('borrar una tarea real llama a la API y limpia sus entregas', async () => {
@@ -406,7 +402,7 @@ describe('calificar y reintentos (staff)', () => {
     api.apiAllowSubmissionRetry.mockResolvedValue({ ...apiSubmission, retryAllowed: true })
     const { result } = await renderSynced()
 
-    act(() => { result.current.allowRetry('assignment', 'sub_api_70') })
+    await act(async () => { await result.current.allowRetry('assignment', 'sub_api_70') })
 
     expect(api.apiAllowSubmissionRetry).toHaveBeenCalledWith(70, TOKEN)
     expect(api.apiAllowQuizRetry).not.toHaveBeenCalled()
@@ -419,17 +415,17 @@ describe('calificar y reintentos (staff)', () => {
     act(() => { result.current.allowRetry('assignment', 'sub1') })
 
     expect(api.apiAllowSubmissionRetry).not.toHaveBeenCalled()
-    expect(result.current.submissions.find(s => s.id === 'sub1').retryAllowed).toBe(true)
   })
 
-  it('un fallo de la API al permitir reintento no rompe la UI', async () => {
+  it('si la API falla al permitir reintento, avisa y no lo muestra como permitido', async () => {
     api.apiAllowSubmissionRetry.mockRejectedValue(new Error('caído'))
     const { result } = await renderSynced()
 
-    act(() => { result.current.allowRetry('assignment', 'sub_api_70') })
+    await act(async () => {
+      await expect(result.current.allowRetry('assignment', 'sub_api_70')).rejects.toThrow('caído')
+    })
 
-    await waitFor(() => expect(api.apiAllowSubmissionRetry).toHaveBeenCalled())
-    expect(result.current.submissionFor('7', '10').retryAllowed).toBe(true)
+    expect(result.current.submissionFor('7', '10').retryAllowed).toBeFalsy()
   })
 })
 

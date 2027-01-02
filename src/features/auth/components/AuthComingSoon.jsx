@@ -5,7 +5,7 @@ export default function AuthComingSoon({ title, message }) {
     <div className="min-h-screen flex items-center justify-center px-4 py-10" style={{ backgroundColor: 'var(--background)' }}>
       <div className="w-full max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2 mb-8">
-          <img src="/assets/logolidessa.png" alt="Lidessa" style={{ width: 34, height: 34, objectFit: 'contain' }} />
+          <img src="/assets/logolidessa.webp" alt="Lidessa" style={{ width: 34, height: 34, objectFit: 'contain' }} />
           <span className="text-xl font-black" style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)' }}>
             Lide<span style={{ color: '#4d82bc' }}>ssa</span>
           </span>

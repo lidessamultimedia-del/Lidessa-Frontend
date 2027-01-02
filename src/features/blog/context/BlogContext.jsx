@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { apiGetBlogPosts, apiCreateBlogPost, apiUpdateBlogPost, apiDeleteBlogPost, toFileUrl } from '@/shared/lib/api'
 import { BACKEND_LIVE } from '@/shared/lib/features'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
+import { readPublicCache, writePublicCache } from '@/shared/lib/publicCache'
 
 const BlogContext = createContext(null)
 
@@ -48,23 +50,25 @@ function toApiPayload(form) {
 
 export function BlogProvider({ children }) {
   const { user } = useAuth()
-  const [posts, setPosts] = useState([])
-  const [loading, setLoading] = useState(BACKEND_LIVE)
+  const [posts, setPosts] = useState(() => (readPublicCache('blog') ?? []).map(fromApiPost))
+  const [loading, setLoading] = useState(BACKEND_LIVE && posts.length === 0)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!BACKEND_LIVE) return
-    let cancelled = false
-    apiGetBlogPosts()
-      .then(data => {
-        if (cancelled) return
-        setPosts(data.map(fromApiPost))
-        setError('')
-      })
-      .catch(err => { if (!cancelled) setError(err.message) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+    refresh()
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false))
   }, [])
+
+  async function refresh() {
+    if (!BACKEND_LIVE) return
+    const data = await fetchFresh(apiGetBlogPosts)
+    setPosts(data.map(fromApiPost))
+    setError('')
+    writePublicCache('blog', data)
+  }
+  useLiveUpdates(['blog'], refresh)
 
   async function addPost(form) {
     const created = fromApiPost(await apiCreateBlogPost(toApiPayload(form), user?.token))

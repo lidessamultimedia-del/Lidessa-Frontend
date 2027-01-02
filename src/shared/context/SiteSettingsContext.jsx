@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { useAuth } from '@/features/auth/context/AuthContext'
 import { apiGetSiteSettings, apiUpdateSiteSettings } from '@/shared/lib/api'
 import { BACKEND_LIVE } from '@/shared/lib/features'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
+import { readPublicCache, writePublicCache } from '@/shared/lib/publicCache'
 
 const SiteSettingsContext = createContext(null)
 
@@ -28,16 +30,22 @@ function fromApiSettings(s) {
 
 export function SiteSettingsProvider({ children }) {
   const { user } = useAuth()
-  const [settings, setSettings] = useState(defaultSiteSettings)
+  const [settings, setSettings] = useState(() => fromApiSettings(readPublicCache('settings')))
 
   useEffect(() => {
     if (!BACKEND_LIVE) return
-    let cancelled = false
-    apiGetSiteSettings()
-      .then(data => { if (!cancelled) setSettings(fromApiSettings(data)) })
-      .catch(() => {}) // Se quedan los valores por defecto.
-    return () => { cancelled = true }
+    refresh().catch(() => {}) // Se quedan los valores por defecto.
   }, [])
+
+  async function refresh() {
+    if (!BACKEND_LIVE) return
+    const data = await fetchFresh(apiGetSiteSettings)
+    writePublicCache('settings', data)
+    const next = fromApiSettings(data)
+    // Mismo objeto si nada cambió: el panel reinicia su borrador cuando cambia.
+    setSettings(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+  }
+  useLiveUpdates(['settings'], refresh)
 
   // Sin backend publicado el cambio solo vive en esta sesión del navegador.
   async function saveSettings(form) {

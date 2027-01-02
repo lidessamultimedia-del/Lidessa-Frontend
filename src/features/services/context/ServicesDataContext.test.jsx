@@ -59,6 +59,7 @@ async function renderAdmin() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   auth = { user: null }
   backendLive = false
   mockBackend()

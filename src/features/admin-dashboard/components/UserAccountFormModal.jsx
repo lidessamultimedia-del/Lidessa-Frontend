@@ -40,6 +40,8 @@ export default function UserAccountFormModal({ account, isSelf = false, document
   })
   const [errors, setErrors] = useState({})
   const [changePassword, setChangePassword] = useState(isNew)
+  // Las cuentas nuevas de profesor/estudiante se crean por invitación.
+  const byInvitation = isNew && (form.role === 'profesor' || form.role === 'estudiante')
 
   function update(patch) {
     setForm(f => ({ ...f, ...patch }))
@@ -57,7 +59,7 @@ export default function UserAccountFormModal({ account, isSelf = false, document
     else if (existingEmails.includes(email)) errs.email = 'Ya existe otra cuenta con ese correo.'
     if (form.role === 'profesor' && !form.phone.trim()) errs.phone = 'El teléfono es obligatorio para profesores.'
     else if (form.phone.trim() && !PHONE_RE.test(form.phone.trim())) errs.phone = 'Ingrese un teléfono válido.'
-    if (changePassword) Object.assign(errs, validatePasswordFields(form.password, form.confirmPassword))
+    if (changePassword && !byInvitation) Object.assign(errs, validatePasswordFields(form.password, form.confirmPassword))
     return errs
   }
 
@@ -77,7 +79,7 @@ export default function UserAccountFormModal({ account, isSelf = false, document
       phone: form.phone.trim(),
       address: form.address.trim(),
     }
-    if (changePassword && form.password) payload.password = form.password
+    if (changePassword && !byInvitation && form.password) payload.password = form.password
     onSave(payload)
   }
 
@@ -92,7 +94,7 @@ export default function UserAccountFormModal({ account, isSelf = false, document
               {isNew ? 'Nuevo usuario' : 'Editar usuario'}
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>
-              {isNew ? 'Podrá iniciar sesión con el correo y la contraseña que indique.' : 'Actualice los datos, el rol y el acceso de esta cuenta.'}
+              {byInvitation ? 'Le llegará un correo con un enlace para crear su contraseña y activar la cuenta.' : isNew ? 'Podrá iniciar sesión con el correo y la contraseña que indique.' : 'Actualice los datos, el rol y el acceso de esta cuenta.'}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar"
@@ -177,7 +179,11 @@ export default function UserAccountFormModal({ account, isSelf = false, document
             </FormSection>
 
             <FormSection icon={Lock} title="Acceso">
-              {!changePassword ? (
+              {byInvitation ? (
+                <p className="text-sm rounded-lg px-3 py-2.5" style={{ backgroundColor: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--muted-foreground)' }}>
+                  La persona elige su propia contraseña desde el enlace del correo. Mientras tanto la cuenta aparece como inactiva.
+                </p>
+              ) : !changePassword ? (
                 <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5" style={{ backgroundColor: 'var(--muted)', border: '1px solid var(--border)' }}>
                   <span className="text-sm" style={{ color: 'var(--muted-foreground)' }}>La contraseña actual se mantiene.</span>
                   <button type="button" onClick={() => setChangePassword(true)}

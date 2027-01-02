@@ -3,6 +3,7 @@ import { useAuth } from '@/features/auth/context/AuthContext'
 import {
   apiCreatePqrsf, apiGetPqrsfTickets, apiChangePqrsfStatus, apiRespondPqrsf, apiMarkPqrsfRead, apiDeletePqrsf,
 } from '@/shared/lib/api'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
 
 const PQRSFContext = createContext(null)
 
@@ -63,6 +64,13 @@ export function PQRSFProvider({ children }) {
       .catch(err => { if (!cancelled) setError(err.message) })
     return () => { cancelled = true }
   }, [adminToken])
+
+  useLiveUpdates(['pqrsf'], async () => {
+    if (!adminToken) return
+    const data = await fetchFresh(() => apiGetPqrsfTickets(adminToken))
+    setTickets(data.map(fromApiTicket))
+    setError('')
+  })
 
   function replaceTicket(updated) {
     setTickets(prev => prev.map(t => (t.remoteId === updated.remoteId ? updated : t)))

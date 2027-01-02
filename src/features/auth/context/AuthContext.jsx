@@ -1,9 +1,10 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
-  apiLogin, apiRegister, apiMe, apiUpdateMe, apiDeleteMe, apiDeleteUser, apiAdminUpdateUser, apiSetUserRole,
+  apiLogin, apiRegister, apiMe, apiChangePassword, apiUpdateMe, apiDeleteMe, apiDeleteUser, apiAdminUpdateUser, apiSetUserRole,
   apiRefresh, apiLogout, apiInviteAccount,
   apiActivateAccount, apiForgotPassword, apiResetPassword, apiGetUsers, apiAddRole,
 } from '@/shared/lib/api'
+import { fetchFresh, useLiveUpdates } from '@/shared/lib/liveUpdates'
 
 const AuthContext = createContext(null)
 
@@ -84,21 +85,24 @@ export function AuthProvider({ children }) {
   // El admin necesita las cuentas reales (todas, no solo profesor/estudiante
   // como hace LMSContext para su propio directorio) para Usuarios y Roles,
   // para la lista de Clientes de Suministros, y para armar OrderFormModal.
-  useEffect(() => {
+  const sessionTokenRef = useRef(null)
+  useEffect(() => { sessionTokenRef.current = user?.token ?? null }, [user?.token])
+  async function refreshAccounts() {
     if (!user?.token || user.role !== 'admin') return
-    let cancelled = false
-    apiGetUsers(user.token)
-      .then(accounts => {
-        if (cancelled) return
-        setKnownAccounts(prev => {
-          const byId = new Map(prev.map(u => [u.id, u]))
-          accounts.forEach(a => byId.set(String(a.id), { ...a, id: String(a.id) }))
-          return [...byId.values()]
-        })
-      })
-      .catch(() => { /* el panel sigue funcionando con lo que ya había */ })
-    return () => { cancelled = true }
+    const token = user.token
+    const accounts = await fetchFresh(() => apiGetUsers(token))
+    if (sessionTokenRef.current !== token) return
+    // La lista del servidor manda: lo que ya no está allá, desaparece de aquí.
+    setKnownAccounts(prev => {
+      const byId = new Map(prev.map(u => [u.id, u]))
+      return accounts.map(a => ({ ...byId.get(String(a.id)), ...a, id: String(a.id) }))
+    })
+  }
+  useEffect(() => {
+    refreshAccounts().catch(() => { /* el panel sigue funcionando con lo que ya había */ })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token, user?.role])
+  useLiveUpdates(['users'], refreshAccounts)
 
   function refreshTokens(current) {
     if (refreshInFlight.current?.refreshToken === current.refreshToken) return refreshInFlight.current.promise
@@ -176,17 +180,18 @@ export function AuthProvider({ children }) {
   }
 
   // Registro público: siempre crea una cuenta de estudiante en la API.
-  async function register({ name, email, password, phone }) {
-    await apiRegister({ name, email, password, phone, role: 'estudiante' })
+  // `enrolledCourseId` viene si el curso elegido tiene auto-inscripción.
+  async function register({ name, email, password, phone, courseInterest, courseId, coursePassword }) {
+    const { enrolledCourseId } = await apiRegister({ name, email, password, phone, role: 'estudiante', courseInterest, courseId, coursePassword })
     const next = sessionFromLogin(await apiLogin(email, password))
     setSession(next)
-    return next.user
+    return { ...next.user, enrolledCourseId }
   }
 
   // Registro de clientes de la tienda de Suministros — cuenta real del
   // backend (rol "cliente"), igual que register() para estudiante.
-  async function registerClient({ name, email, password, phone }) {
-    await apiRegister({ name, email, password, phone, role: 'cliente' })
+  async function registerClient({ name, email, password, phone, documentNumber, address }) {
+    await apiRegister({ name, email, password, phone, role: 'cliente', documentNumber, address })
     const next = sessionFromLogin(await apiLogin(email, password))
     setSession(next)
     return next.user
@@ -197,12 +202,17 @@ export function AuthProvider({ children }) {
   //   inactiva y la persona elige su contraseña con el enlace que le llega;
   //   `password` se ignora.
   // - admin/cliente: registro directo con la contraseña indicada.
-  async function createUser({ name, email, password, phone, role }) {
+  async function createUser({ name, email, password, phone, role, documentNumber, address }) {
     if (!user?.token) throw new Error('Su sesión no está conectada a la API. Cierre sesión e ingrese de nuevo.')
     const invited = role === 'profesor' || role === 'estudiante'
-    const created = invited
+    let created = invited
       ? await apiInviteAccount({ name, email, phone, role }, user.token)
       : await apiRegister({ name, email, password, phone, role }, user.token)
+    // El alta no recibe documento ni dirección: se guardan enseguida.
+    if (documentNumber || address) {
+      const details = { documentNumber: documentNumber || undefined, address: address || undefined }
+      created = { ...created, ...await apiAdminUpdateUser(Number(created.id), details, user.token) }
+    }
     const account = { ...created, id: String(created.id), pendingActivation: invited, unreadNotifications: 0 }
     setKnownAccounts(prev => [...prev.filter(u => u.id !== account.id), account])
     return account
@@ -232,24 +242,18 @@ export function AuthProvider({ children }) {
     await apiActivateAccount(token, password)
   }
 
-  // Cuentas de la API: el backend todavía no tiene endpoint para editar
-  // datos de perfil de otra cuenta, así que solo cambia la vista local (y
-  // una contraseña nueva se rechaza en vez de fingir que se guardó).
-  // name/email/phone/documentNumber/address se guardan de verdad (PUT
-  // /api/auth/users/{id}); otros campos del panel (ej. documentType de
-  // profesor/estudiante, que vive en PersonProfile) siguen siendo solo
-  // locales porque no tienen esa columna en AppUser.
+  // name/email/phone/documentNumber/address/password se guardan en la cuenta
+  // (PUT /api/auth/users/{id}); el tipo de documento vive en la ficha
+  // (PersonProfile), que guarda el panel con lms.saveProfile.
   async function updateUserCredentials(id, data) {
-    if (data.password) {
-      throw new Error('Todavía no se puede cambiar la contraseña de otra cuenta. La persona puede usar "¿Olvidó su contraseña?".')
-    }
-    const { name, email, phone, documentNumber, address } = data
-    const backendFields = { name, email, phone, documentNumber, address }
+    const { password, ...visible } = data
+    const { name, email, phone, documentNumber, address } = visible
+    const backendFields = { name, email, phone, documentNumber, address, password: password || undefined }
     const hasBackendField = Object.values(backendFields).some(v => v !== undefined)
-    let patch = data
+    let patch = visible
     if (hasBackendField) {
       const updated = await apiAdminUpdateUser(Number(id), backendFields, user.token)
-      patch = { ...data, name: updated.name, email: updated.email, phone: updated.phone, documentNumber: updated.documentNumber, address: updated.address }
+      patch = { ...visible, name: updated.name, email: updated.email, phone: updated.phone, documentNumber: updated.documentNumber, address: updated.address }
     }
     setKnownAccounts(prev => prev.map(u => (u.id === id ? { ...u, ...patch } : u)))
   }
@@ -298,11 +302,8 @@ export function AuthProvider({ children }) {
     setKnownAccounts(prev => prev.map(u => (u.id === user.id ? { ...u, ...patch } : u)))
   }
 
-  // Todavía no hay endpoint de cambio de contraseña con sesión iniciada para
-  // ninguna cuenta real (admin/profesor/estudiante/cliente) — "¿Olvidó su
-  // contraseña?" sigue siendo el único camino mientras tanto.
-  async function changePassword() {
-    throw new Error('El cambio de contraseña desde la cuenta todavía no está disponible. Cierre sesión y use "¿Olvidó su contraseña?".')
+  async function changePassword(current, next) {
+    await apiChangePassword(current, next, user.token)
   }
 
   // El código lo genera la API, que mientras no haya correo real lo devuelve

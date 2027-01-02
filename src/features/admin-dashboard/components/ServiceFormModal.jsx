@@ -211,6 +211,7 @@ export default function ServiceFormModal({ service, categories, onAddCategory, o
                       }}
                         onFocus={focusRing} onBlur={blurRing}
                         className="w-full px-3 py-2.5 rounded-lg text-sm outline-none transition-colors" style={inputStyle}>
+                        {form.category && !categories.includes(form.category) && <option value={form.category}>{form.category}</option>}
                         {categories.map(c => <option key={c} value={c}>{c}</option>)}
                         <option value="__new__">+ Nueva categoría…</option>
                       </select>

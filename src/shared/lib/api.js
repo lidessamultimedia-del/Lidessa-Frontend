@@ -17,7 +17,57 @@ export function toDisplayUrl(path) {
   return path?.startsWith('/uploads/') ? toFileUrl(path) : (path ?? '')
 }
 
-async function request(path, options = {}, { allow404 = false } = {}) {
+// Las fotos subidas por el admin están en Cloudinary en su tamaño original
+// (varios MB desde un celular). Se pide una versión del ancho que se va a
+// mostrar, en el formato más liviano que soporte el navegador.
+export function toThumbUrl(path, width = 600) {
+  const url = toDisplayUrl(path)
+  return url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/|lidessa\/)/, `$1f_auto,q_auto,c_limit,w_${width}/`)
+}
+
+// Avisa cuando se guarda algo (ver liveUpdates.js). `stamp` cambia al empezar y
+// al terminar cada modificación, para detectar lecturas que se cruzaron con una.
+const mutationListeners = new Set()
+let stamp = 0
+export function mutationStamp() { return stamp }
+export function onApiMutation(listener) {
+  mutationListeners.add(listener)
+  return () => mutationListeners.delete(listener)
+}
+
+// Modificaciones en curso: un doble clic en "Guardar" mientras el servidor
+// responde comparte la primera petición en vez de crear dos registros.
+const pending = new Map()
+
+function request(path, options = {}, config) {
+  if (!options.method || options.method === 'GET') return send(path, options, config)
+  if (options.body instanceof FormData) return mutate(path, options, config)
+  const key = JSON.stringify([options.method, path, options.body, options.headers])
+  if (!pending.has(key)) {
+    pending.set(key, mutate(path, options, config).finally(() => pending.delete(key)))
+  }
+  return pending.get(key)
+}
+
+async function mutate(path, options, config) {
+  stamp++
+  let result
+  try {
+    result = await send(path, options, config)
+  } finally {
+    stamp++
+  }
+  // Después de que quien guardó actualice su propia vista.
+  setTimeout(() => mutationListeners.forEach(listener => listener()), 0)
+  return result
+}
+
+// Contador de cambios por área; null si la API todavía no tiene este endpoint.
+export function apiGetChanges() {
+  return request('/api/changes', { cache: 'no-store' }, { allow404: true })
+}
+
+async function send(path, options = {}, { allow404 = false } = {}) {
   const isFormData = options.body instanceof FormData
   const headers = { ...(isFormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers }
   let res
@@ -52,11 +102,11 @@ export function apiLogin(email, password) {
 }
 
 // Con token de admin se pueden crear también cuentas de profesor/admin.
-export function apiRegister({ name, email, password, phone, role }, token) {
+export function apiRegister({ name, email, password, phone, role, ...extra }, token) {
   return request('/api/auth/register', {
     method: 'POST',
     headers: authHeaders(token),
-    body: JSON.stringify({ name, email, password, phone: phone ?? '', role: role ?? 'estudiante' }),
+    body: JSON.stringify({ name, email, password, phone: phone ?? '', role: role ?? 'estudiante', ...extra }),
   })
 }
 
@@ -65,6 +115,10 @@ export function apiMe(token) {
 }
 
 // payload: { name, email, phone }
+export function apiChangePassword(currentPassword, newPassword, token) {
+  return request('/api/auth/me/password', { method: 'POST', headers: authHeaders(token), body: JSON.stringify({ currentPassword, newPassword }) })
+}
+
 export function apiUpdateMe(payload, token) {
   return request('/api/auth/me', { method: 'PUT', headers: authHeaders(token), body: JSON.stringify(payload) })
 }

@@ -23,7 +23,7 @@ const FEATURED_SERVICE_IMAGES = {
   'seguridad-salud': '/assets/Inicio-destacados-sst.jpg',
   'manejo-residuos': '/assets/PMIRS.jpg',
   'evaluacion-docente': '/assets/PBR.jpg',
-  'proyecto-educativo': '/assets/disenoPEI.jpg',
+  'proyecto-educativo': '/assets/disenoPEI.webp',
   'manuales-convivencia': '/assets/InstitucionesEducativasCarta.jpg',
   'formacion-medida': '/assets/Capacitacion.jpg',
 }
@@ -178,7 +178,7 @@ export default function Home() {
                 }}
               >
                 <img
-                  src="/assets/portadalidessa1.jpeg"
+                  src="/assets/portadalidessa1.webp"
                   alt="Equipo Lidessa"
                   className="w-full h-full object-cover"
                   style={{ transition: 'transform 0.4s ease', objectPosition: 'center 15%' }}
@@ -187,7 +187,7 @@ export default function Home() {
                 />
               </div>
               <img
-                src="/assets/logolidessa.png"
+                src="/assets/logolidessa.webp"
                 alt=""
                 style={{ position: 'absolute', bottom: 0, right: 0, width: 120, height: 120 }}
               />
